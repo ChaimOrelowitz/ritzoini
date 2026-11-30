@@ -83,6 +83,7 @@ export const api = {
   getZohoAutoCreatePreview: () => authFetch('/api/config/zoho-autocreate-preview'),
   getRoster:        () => authFetch('/api/config/zoho-roster'),
   getTherapistCounts: () => authFetch('/api/config/zoho-therapist-counts'),
+  getLastZohoSync:  () => authFetch('/api/config/zoho-last-sync'),
   linkZohoInstructor: (zoho_instructor_id, ritzoini_instructor_id) =>
     authFetch('/api/config/zoho-instructor-link', { method: 'POST', body: JSON.stringify({ zoho_instructor_id, ritzoini_instructor_id }) }),
   zohoLockBackfill: (apply) => authFetch('/api/config/zoho-lock-backfill', { method: 'POST', body: JSON.stringify({ apply: !!apply }) }),

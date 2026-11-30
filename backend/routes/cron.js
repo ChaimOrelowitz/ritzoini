@@ -56,7 +56,7 @@ router.post('/process-sessions', requireCronSecret, async (req, res) => {
 // reflection and end-date alignment. Same sequence as the Sync Zoho Groups button.
 router.post('/zoho-sync-groups', requireCronSecret, async (req, res) => {
   try {
-    res.json(await runZohoGroupSync());
+    res.json(await runZohoGroupSync({ source: 'scheduler' }));
   } catch (err) {
     console.error('[cron] zoho-sync-groups error:', err.message);
     res.status(500).json({ error: err.message });

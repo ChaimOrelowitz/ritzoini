@@ -10,8 +10,11 @@
   --gray-50: #f9fafb;
   --gray-100: #f0ede8;
   --gray-200: #e2ddd6;
+  --gray-300: #c4beb6;
   --gray-400: #9e9890;
+  --gray-500: #857f78;
   --gray-600: #6b6560;
+  --gray-700: #524c47;
   --gray-800: #3a3530;
   --text: #1a1714;
 
@@ -292,6 +295,7 @@ input, select, textarea {
 .badge-ready { background: #fef3c7; color: #92400e; }
 .badge-active { background: #d1fae5; color: #065f46; }
 .badge-stopped { background: #fee2e2; color: #991b1b; }
+.badge-muted { background: var(--gray-100); color: var(--gray-600); }
 
 /* ── Form ── */
 .form-group { margin-bottom: 18px; }

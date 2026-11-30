@@ -8,7 +8,7 @@ const { alignGroupEndDates } = require('./utils/groupAlignment');
 const { requireAuth } = require('./middleware/auth');
 const supabase = require('./db/supabase');
 const { reflectZohoCancellations } = require('./routes/sessions');
-const { runZohoGroupSync, startZohoGroupSchedule } = require('./utils/zohoGroupPipeline');
+const { runZohoGroupSync, startZohoGroupSchedule, getLastSyncReport } = require('./utils/zohoGroupPipeline');
 const { autoCreateZohoGroups, autoCreateEnabled } = require('./utils/zohoAutoGroups');
 
 const app = express();
@@ -226,7 +226,17 @@ app.get('/api/config/zoho-groups', requireAuth, async (req, res) => {
 app.post('/api/config/zoho-sync-groups', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
   try {
-    res.json(await runZohoGroupSync());
+    res.json(await runZohoGroupSync({ source: 'manual', by: req.user.email }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// The latest Zoho group sync's report (button or hourly) — Roster page panel.
+app.get('/api/config/zoho-last-sync', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
+  try {
+    res.json(await getLastSyncReport());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -611,7 +611,9 @@ async function syncZohoGroups() {
     if (error) console.error('[zoho] zoho_instructors upsert failed:', error.message);
   }
   // Auto-link Zoho instructors to the fuller Ritzoini Instructors records.
-  try { await autoLinkInstructors(); } catch (e) { console.error('[zoho] instructor auto-link failed:', e.message); }
+  let instructorLink;
+  try { instructorLink = await autoLinkInstructors(); }
+  catch (e) { console.error('[zoho] instructor auto-link failed:', e.message); instructorLink = { error: e.message }; }
 
   // Clients (Deals) → cache, roster-relevant fields ONLY (no PII/financial).
   try {
@@ -697,7 +699,7 @@ async function syncZohoGroups() {
   }
 
   console.log(`[zoho] sync-groups: fetched=${sessions.length} aligned=${aligned} already=${alreadyLinked} unmatched=${unmatched.length}`);
-  return { fetched: sessions.length, aligned, alreadyLinked, unmatched };
+  return { fetched: sessions.length, aligned, alreadyLinked, unmatched, instructors: instructorLink };
 }
 
 // Strip titles / annotations from a messy Zoho instructor name for matching:
@@ -777,6 +779,12 @@ async function rosterHiddenIds() {
   catch { return new Set(); }
 }
 
+// Test entries in Zoho (the word "test" in the name, code or therapist) — kept
+// off the roster, the chart and the auto-add, same as hidden ids, so the chart
+// and the Total/Active/Completed boxes always count the same groups.
+const isTestGroup = g => [g.session_name, g.session_code, g.therapist_name].some(v => /\btest\b/i.test(v || ''));
+const offRoster = (g, hidden) => hidden.has(String(g.id)) || isTestGroup(g);
+
 async function rosterTherapist() {
   const { data: cfg } = await supabase.from('app_config').select('value').eq('key', 'zoho_roster_therapist').maybeSingle();
   return cfg?.value || 'Chaim Orelowitz';
@@ -791,10 +799,9 @@ async function getTherapistCounts() {
     rosterHiddenIds(), rosterTherapist(),
   ]);
   if (error) throw error;
-  const isTest = g => [g.session_name, g.session_code, g.therapist_name].some(v => /\btest\b/i.test(v || ''));
   const by = new Map();
   for (const g of data || []) {
-    if (hidden.has(String(g.id)) || isTest(g)) continue;
+    if (offRoster(g, hidden)) continue;
     const name = (g.therapist_name || '').trim() || 'No therapist';
     const row = by.get(name) || { therapist: name, active: 0, completed: 0, total: 0 };
     const st = String(g.status || '').trim().toLowerCase();
@@ -837,7 +844,7 @@ async function getRoster() {
   (rg.data || []).forEach(g => { if (g.zoho_session_id) ritzByZoho[g.zoho_session_id] = g.id; });
 
   const mine = (zg.data || []).filter(g => therapist && normalizeName(g.therapist_name) === therapist
-                                          && !hidden.has(String(g.id)));
+                                          && !offRoster(g, hidden));
   return mine.map(g => {
     const zinst = zInstById[g.instructor_id];
     // Linked Ritzoini instructor is authoritative for name + phone.
