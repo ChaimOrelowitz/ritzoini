@@ -66,6 +66,7 @@ app.use('/api/oo/peer-digest',   require('./routes/ooPeerDigest'));
 app.use('/api/settings',         require('./routes/settings'));
 app.use('/api/zoom',             require('./routes/zoomWebhooks'));
 app.use('/api/ps',               require('./routes/peerSupervision'));
+app.use('/api/activity',         require('./routes/activity'));   // admin-only activity log
 app.use('/api/ps/payroll',       require('./routes/psPayroll'));
 app.use('/api/dsc',              require('./routes/dscRecipients'));
 app.use('/api/portal',           require('./routes/portalSessionEdit'));

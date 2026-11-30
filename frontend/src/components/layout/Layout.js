@@ -103,6 +103,11 @@ export default function Layout() {
             <span className="nav-icon">🔗</span> Zoho Sync
           </NavLink>
         )}
+        {isAdmin && (
+          <NavLink to="/activity" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <span className="nav-icon">📜</span> Activity Log
+          </NavLink>
+        )}
       </>
     ),
     'one-on-one': (

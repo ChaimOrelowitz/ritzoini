@@ -213,6 +213,7 @@ async function syncZohoLockStatus({ windowDays = 21, batch = 40, concurrency = 5
   if (error) throw error;
 
   let checked = 0, readyToLock = 0, locked = 0, errors = 0;
+  const changed = { ready: [], locked: [] };   // for the activity log
   const todo = sessions || [];
   for (let i = 0; i < todo.length; i += concurrency) {
     await Promise.all(todo.slice(i, i + concurrency).map(async (s) => {
@@ -227,14 +228,35 @@ async function syncZohoLockStatus({ windowDays = 21, batch = 40, concurrency = 5
         if (!isLocked && isApproved && !s.ready_to_lock) { upd.ready_to_lock = true; upd.ready_to_lock_at = new Date().toISOString(); }
         if (Object.keys(upd).length) {
           await supabase.from('sessions').update(upd).eq('id', s.id);
-          if (upd.locked) locked++;
-          if (upd.ready_to_lock) readyToLock++;
+          // Zoho's own record of who last changed the occurrence and when —
+          // the closest thing to who flagged it (standard Zoho CRM fields).
+          const zoho = { modified_by: occ.Modified_By?.name || occ.Modified_By?.email || null,
+                         modified_at: occ.Modified_Time || null };
+          if (upd.locked) { locked++; changed.locked.push({ id: s.id, ...zoho }); }
+          if (upd.ready_to_lock) { readyToLock++; changed.ready.push({ id: s.id, ...zoho }); }
         }
       } catch (e) { errors++; }
     }));
   }
   console.log(`[zoho] lock-status: checked=${checked} readyToLock=${readyToLock} locked=${locked} errors=${errors}`);
+  await logZohoLockChanges(changed);
   return { checked, readyToLock, locked, errors };
+}
+
+// Activity log: one entry per kind of change the sync picked up. Quiet runs
+// (nothing changed) log nothing, so the hourly sync doesn't flood the page.
+async function logZohoLockChanges(changed) {
+  const { logActivity, sessionRef, plural } = require('./activityLog');
+  for (const [kind, list] of [['zoho_ready', changed.ready], ['zoho_locked', changed.locked]]) {
+    if (!list.length) continue;
+    const sessions = [];
+    for (const c of list) sessions.push({ ...(await sessionRef(c.id)), zoho_modified_by: c.modified_by, zoho_modified_at: c.modified_at });
+    const who = [...new Set(list.map(c => c.modified_by).filter(Boolean))];
+    await logActivity({ area: 'locking', action: kind,
+      summary: `Zoho sync: ${plural(list.length, 'session')} ${kind === 'zoho_ready' ? 'approved in Zoho → Ready to Lock' : 'locked in Zoho'}`
+        + (who.length ? ` (last changed in Zoho by ${who.join(', ')})` : ''),
+      details: { sessions } });
+  }
 }
 
 // One-time full-history lock reconciliation for sessions that have a Zoho note

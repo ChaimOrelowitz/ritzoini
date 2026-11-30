@@ -24,6 +24,7 @@ import OOPeerNotesPage from './pages/OOPeerNotesPage';
 import PeerManagementPage from './pages/PeerManagementPage';
 import PSCoSignPage from './pages/PSCoSignPage';
 import PortalPOCPage from './pages/PortalPOCPage';
+import ActivityPage from './pages/ActivityPage';
 
 function PrivateRoute({ children, adminOnly = false, coSignOnly = false, portalOnly = false }) {
   const { user, profile, loading } = useAuth();
@@ -73,6 +74,9 @@ export default function App() {
             <PrivateRoute adminOnly><Payments2Page /></PrivateRoute>
           } />
           {/* Legacy redirect */}
+          <Route path="activity" element={
+            <PrivateRoute adminOnly><ActivityPage /></PrivateRoute>
+          } />
           <Route path="users" element={<Navigate to="/supervisors" replace />} />
 
           {/* One-On-One section */}

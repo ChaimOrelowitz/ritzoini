@@ -76,6 +76,8 @@ export const api = {
   zohoExchange:     (code) => authFetch('/api/config/zoho-exchange', { method: 'POST', body: JSON.stringify({ code }) }),
   inspectOccurrence:(id) => authFetch('/api/config/zoho-inspect?occurrence_id=' + encodeURIComponent(id)),
   syncZohoGroups:   () => authFetch('/api/config/zoho-sync-groups', { method: 'POST' }),
+  getActivity:      (params = {}) => authFetch('/api/activity?' + new URLSearchParams(params).toString()),
+  getActivityUsers: () => authFetch('/api/activity/users'),
   getZohoGroups:    () => authFetch('/api/config/zoho-groups'),
   getZohoAlignment: () => authFetch('/api/config/zoho-alignment'),
   getZohoAutoCreatePreview: () => authFetch('/api/config/zoho-autocreate-preview'),

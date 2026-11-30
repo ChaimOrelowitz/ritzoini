@@ -5,6 +5,17 @@ const supabase = require('../db/supabase');
 const { requireAuth } = require('../middleware/auth');
 const { deliverSoapNote } = require('../utils/soapNoteDelivery');
 const { setOccurrenceLock } = require('../utils/zohoCrm');
+const { logActivity, sessionRef } = require('../utils/activityLog');
+
+// Log a lock / ready-to-lock change on one session (admin Activity page).
+async function logLockChange(user, sessionId, action, extra = {}) {
+  const ref = await sessionRef(sessionId);
+  const label = { lock: 'Locked', unlock: 'Unlocked', ready_to_lock: 'Marked Ready to Lock',
+                  unready_to_lock: 'Cleared Ready to Lock' }[action];
+  const what = [ref.group, ref.session_date].filter(Boolean).join(' · ') || 'a session';
+  await logActivity({ user, area: 'locking', action, summary: `${label}: ${what}`,
+    details: { sessions: [ref], ...extra } });
+}
 const { generateSessionNote } = require('../utils/noteGenerator');
 
 // Payment status (`sessions.paid`) is owner-only. Several routes here return
@@ -300,15 +311,25 @@ router.patch('/:id', requireAuth, async (req, res) => {
       .from('sessions').update(updates).eq('id', req.params.id).select().single();
     if (error) throw error;
 
+    // Activity log: lock / ready-to-lock changes only (not every edit).
+    const lockChanged  = updates.locked !== undefined && !!updates.locked !== !!session.locked;
+    const readyChanged = updates.ready_to_lock !== undefined && !!updates.ready_to_lock !== !!session.ready_to_lock;
+    if (readyChanged)
+      await logLockChange(req.user, session.id, updates.ready_to_lock ? 'ready_to_lock' : 'unready_to_lock');
+
     // Reflect a lock/unlock into Zoho (Locked_Notes) for the matched occurrence.
     if (updates.locked !== undefined && session.zoho_note_id) {
       try {
         await setOccurrenceLock(session.zoho_note_id, updates.locked === true);
       } catch (e) {
         console.error('[zoho-lock]', e.message);
+        if (lockChanged) await logLockChange(req.user, session.id, updates.locked ? 'lock' : 'unlock',
+          { zoho: `Zoho didn't update: ${e.message}` });
         return res.json({ ...data, zoho_lock_warning: `Locked in Ritzoini, but Zoho didn't update: ${e.message}` });
       }
     }
+    if (lockChanged) await logLockChange(req.user, session.id, updates.locked ? 'lock' : 'unlock',
+      { zoho: session.zoho_note_id ? 'updated' : 'no Zoho note linked' });
 
     if (updates.status === 'completed' && session.status !== 'completed') {
       const { data: group } = await supabase
@@ -831,11 +852,12 @@ router.post('/:id/restore-skip', requireAuth, async (req, res) => {
 
 router.post('/:id/lock', requireAuth, async (req, res) => {
   try {
-    const { data: session } = await supabase.from('sessions').select('group_id').eq('id', req.params.id).single();
+    const { data: session } = await supabase.from('sessions').select('group_id, locked').eq('id', req.params.id).single();
     const { data, error } = await supabase.from('sessions')
       .update({ locked: true, locked_at: new Date().toISOString(), locked_by: req.user.id })
       .eq('id', req.params.id).select().single();
     if (error) throw error;
+    if (!session?.locked) await logLockChange(req.user, req.params.id, 'lock');
     if (session?.group_id) await checkGroupAutoComplete(session.group_id);
     res.json(data);
   } catch (err) { res.status(500).json({ error: err.message }); }

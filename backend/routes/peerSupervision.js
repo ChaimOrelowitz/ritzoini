@@ -6,6 +6,7 @@ const { DEFAULT_CORE_REVIEW_PROMPT, DEFAULT_OFFSITE_PROMPT, dateKeyOf } = requir
 const { sendReopenNotification } = require('../utils/reopenNotify');
 const { ingestQueue, ingestCrmQueue, pendingCorpus, judgeNote, closeCrmNote,
         reviewBatch, awaitingCount } = require('../utils/psIngest');
+const { logActivity, psNoteRefs, plural } = require('../utils/activityLog');
 const { recordHumanReviews, maybeLearn, snapshotPrompts, loadState, getSetting, HISTORY_KEY } = require('../utils/psLearning');
 const { CrmPortalClient, sourceOf, checkExtensionToken, rotateExtensionToken,
         receiveSession, sessionStatus, STAY_IN_INSYNC_KEY, CRM_ENABLED } = require('../utils/crmPortal');
@@ -154,8 +155,14 @@ router.post('/cosign/sign', requireAuth, requireCoSign, async (req, res) => {
     }
 
     res.json({ signed, failed, errors });
+    await logActivity({ user: req.user, area: 'cosign', action: 'sign',
+      summary: `Signed ${plural(signed, 'note')}` + (failed ? ` (${failed} failed)` : ''),
+      details: { signed, failed, errors, notes: await psNoteRefs(notes.map(n => n.eid)) } });
   } catch (err) {
     res.status(500).json({ error: err.message });
+    await logActivity({ user: req.user, area: 'cosign', action: 'sign',
+      summary: `Signing ${plural(req.body?.notes?.length || 0, 'note')} failed: ${err.message}`,
+      details: { error: err.message, notes: await psNoteRefs((req.body?.notes || []).map(n => n.eid)) } });
   }
 });
 
@@ -241,8 +248,20 @@ router.post('/cosign/reopen', requireAuth, requireCoSign, async (req, res) => {
       results.push(r);
     }
     res.json({ results });
+    const refs = new Map((await psNoteRefs(notes.map(n => n.eid))).map(x => [x.eid, x]));
+    const ok = results.filter(r => r.ok).length;
+    await logActivity({ user: req.user, area: 'cosign', action: 'reopen',
+      summary: `Reopened ${plural(ok, 'note')}` + (results.length > ok ? ` (${results.length - ok} failed)` : ''),
+      details: { notes: notes.map(n => {
+        const r = results.find(x => String(x.eid) === String(n.eid)) || {};
+        return { ...(refs.get(String(n.eid)) || { eid: n.eid }), reason: n.reason || '',
+                 ok: !!r.ok, message: r.ok ? undefined : r.message, emailSent: r.emailSent };
+      }) } });
   } catch (err) {
     res.status(500).json({ error: err.message });
+    await logActivity({ user: req.user, area: 'cosign', action: 'reopen',
+      summary: `Reopen failed: ${err.message}`,
+      details: { error: err.message, notes: await psNoteRefs((req.body?.notes || []).map(n => n.eid)) } });
   }
 });
 
@@ -410,11 +429,12 @@ async function sseCoSignAuth(req, res) {
     .select('role, ps_cosign, ps_payroll_only').eq('id', user.id).single();
   const mayCoSign = (profile?.role === 'admin' || profile?.ps_cosign === true) && !profile?.ps_payroll_only;
   if (!mayCoSign) { res.status(403).json({ error: 'Co-Sign Review access required' }); return false; }
-  return true;
+  return { id: user.id, email: user.email };   // truthy — and who to log the action against
 }
 
 router.get('/cosign/pull', async (req, res) => {
-  if (!(await sseCoSignAuth(req, res))) return;
+  const who = await sseCoSignAuth(req, res);
+  if (!who) return;
 
   res.setHeader('Content-Type',  'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -427,15 +447,23 @@ router.get('/cosign/pull', async (req, res) => {
     // ?dates=MM/DD/YYYY,MM/DD/YYYY — the date picker's selection. Absent means
     // the whole queue, which is the pre-picker behaviour.
     const dates = (req.query.dates || '').split(',').map(d => d.trim()).filter(Boolean);
+    const range = rangeFrom(req.query);
     const stats = await ingestQueue(engine, {
       onProgress: (msg, pct) => send('progress', { msg, pct }),
       dates,
-      range: rangeFrom(req.query),
+      range,
     });
     stats.awaitingTotal = await awaitingCount();
     send('done', { stats });
+    const parts = [`${stats.new || 0} new`, `${stats.revised || 0} revised`];
+    if (stats.leftInInsync) parts.push(`${stats.leftInInsync} left in InSync`);
+    await logActivity({ user: who, area: 'cosign', action: 'pull',
+      summary: `Pulled notes from InSync — ${plural(stats.pulled || 0, 'note')} in the queue (${parts.join(', ')})`,
+      details: { stats, dates, range } });
   } catch (err) {
     send('error', { message: err.message });
+    await logActivity({ user: who, area: 'cosign', action: 'pull',
+      summary: `Pull failed: ${err.message}`, details: { error: err.message } });
   } finally {
     res.end();
   }
@@ -448,7 +476,8 @@ router.get('/cosign/pull', async (req, res) => {
 // last one taught. Only one batch runs at a time.
 let batchRunning = false;
 router.get('/cosign/review-batch', async (req, res) => {
-  if (!(await sseCoSignAuth(req, res))) return;
+  const who = await sseCoSignAuth(req, res);
+  if (!who) return;
   res.setHeader('Content-Type',  'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection',    'keep-alive');
@@ -473,8 +502,14 @@ router.get('/cosign/review-batch', async (req, res) => {
     if (learn.tidyError) stats.tidyError = learn.tidyError;
     console.log(`[PS batch] reviewed=${stats.reviewed} aiCalls=${engine.aiCallCount} learned=${learn.learned} remaining=${stats.remaining}`);
     send('done', { stats });
+    await logActivity({ user: who, area: 'cosign', action: 'review_batch',
+      summary: `AI-reviewed ${plural(stats.reviewed || 0, 'note')} — ${stats.flagged || 0} flagged, ${stats.clean || 0} clean`
+        + (learn.learned ? '; instructions updated from feedback' : ''),
+      details: { stats } });
   } catch (err) {
     send('error', { message: err.message });
+    await logActivity({ user: who, area: 'cosign', action: 'review_batch',
+      summary: `AI review batch failed: ${err.message}`, details: { error: err.message } });
   } finally {
     batchRunning = false;
     res.end();
