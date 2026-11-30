@@ -767,9 +767,51 @@ async function autoLinkInstructors() {
 // Assemble the Roster from the caches: the configured therapist's Zoho groups,
 // each with instructor phone (Zoho → Ritzoini Instructors fallback → missing
 // flag), cancelled dates, and whether it's linked to a Ritzoini group.
-async function getRoster() {
+// Zoho group ids kept off the roster (app_config.zoho_roster_hidden, a JSON
+// array) — e.g. a test group in Zoho. The hourly sync re-caches every Zoho
+// group, so hiding has to happen here rather than by deleting the cached row.
+// getRoster also feeds the hourly auto-add, so a hidden group is never created.
+async function rosterHiddenIds() {
+  const { data } = await supabase.from('app_config').select('value').eq('key', 'zoho_roster_hidden').maybeSingle();
+  try { const ids = JSON.parse(data?.value || '[]'); return new Set(Array.isArray(ids) ? ids.map(String) : []); }
+  catch { return new Set(); }
+}
+
+async function rosterTherapist() {
   const { data: cfg } = await supabase.from('app_config').select('value').eq('key', 'zoho_roster_therapist').maybeSingle();
-  const therapist = normalizeName(cfg?.value || 'Chaim Orelowitz');
+  return cfg?.value || 'Chaim Orelowitz';
+}
+
+// Group counts per Zoho therapist across ALL cached groups, for the Roster
+// page's chart. Test entries (name, code or therapist containing the word
+// "test") and hidden groups are left out.
+async function getTherapistCounts() {
+  const [{ data, error }, hidden, me] = await Promise.all([
+    supabase.from('zoho_groups').select('id, session_name, session_code, therapist_name, status'),
+    rosterHiddenIds(), rosterTherapist(),
+  ]);
+  if (error) throw error;
+  const isTest = g => [g.session_name, g.session_code, g.therapist_name].some(v => /\btest\b/i.test(v || ''));
+  const by = new Map();
+  for (const g of data || []) {
+    if (hidden.has(String(g.id)) || isTest(g)) continue;
+    const name = (g.therapist_name || '').trim() || 'No therapist';
+    const row = by.get(name) || { therapist: name, active: 0, completed: 0, total: 0 };
+    const st = String(g.status || '').trim().toLowerCase();
+    if (st === 'active') row.active++;
+    else if (st === 'completed') row.completed++;
+    row.total++;
+    by.set(name, row);
+  }
+  const mine = normalizeName(me);
+  return [...by.values()]
+    .map(r => ({ ...r, is_me: normalizeName(r.therapist) === mine }))
+    .sort((a, b) => b.total - a.total);
+}
+
+async function getRoster() {
+  const therapist = normalizeName(await rosterTherapist());
+  const hidden = await rosterHiddenIds();
 
   const [zg, zi, rg, ri, zc] = await Promise.all([
     supabase.from('zoho_groups').select('*'),
@@ -794,7 +836,8 @@ async function getRoster() {
   const ritzByZoho = {};
   (rg.data || []).forEach(g => { if (g.zoho_session_id) ritzByZoho[g.zoho_session_id] = g.id; });
 
-  const mine = (zg.data || []).filter(g => therapist && normalizeName(g.therapist_name) === therapist);
+  const mine = (zg.data || []).filter(g => therapist && normalizeName(g.therapist_name) === therapist
+                                          && !hidden.has(String(g.id)));
   return mine.map(g => {
     const zinst = zInstById[g.instructor_id];
     // Linked Ritzoini instructor is authoritative for name + phone.
@@ -837,4 +880,4 @@ async function getRoster() {
   });
 }
 
-module.exports = { postSoapNoteToZoho, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster };
+module.exports = { postSoapNoteToZoho, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster, getTherapistCounts };

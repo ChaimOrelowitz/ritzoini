@@ -3,7 +3,7 @@ const cors = require('cors');
 require('dotenv').config();
 const { getEmailEnabled, setEmailEnabled, loadEmailEnabled } = require('./utils/mailer');
 const { getDeliveryMode, setDeliveryMode, loadDeliveryMode } = require('./utils/soapNoteDelivery');
-const { zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, zohoLockBackfill, getRoster } = require('./utils/zohoCrm');
+const { zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, zohoLockBackfill, getRoster, getTherapistCounts } = require('./utils/zohoCrm');
 const { alignGroupEndDates } = require('./utils/groupAlignment');
 const { requireAuth } = require('./middleware/auth');
 const supabase = require('./db/supabase');
@@ -165,6 +165,16 @@ app.post('/api/config/zoho-instructor-link', requireAuth, async (req, res) => {
 app.get('/api/config/zoho-roster', requireAuth, async (req, res) => {
   try {
     res.json(await getRoster());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Group counts per Zoho therapist (Roster page chart). Admin-only, like the page.
+app.get('/api/config/zoho-therapist-counts', requireAuth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
+  try {
+    res.json(await getTherapistCounts());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
