@@ -147,9 +147,14 @@ function sortVal(s, key) {
   }
 }
 
+const LOCKED_PAGE = 200;
+
 export default function SessionsPage() {
   const { isAdmin } = useAuth();
   const [sessions, setSessions] = useState([]);
+  const [lockedTotal, setLockedTotal] = useState(0);
+  const [lockedLoaded, setLockedLoaded] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [supervisors, setSupervisors] = useState([]);
   const [supervisorFilter, setSupervisorFilter] = useState('');
@@ -180,15 +185,33 @@ export default function SessionsPage() {
     setLoading(true);
     try {
       const [data, users] = await Promise.all([
-        api.getAllSessions(supervisorFilter || undefined),
+        api.getAllSessions(supervisorFilter || undefined, { zohoOnly, lockedLimit: LOCKED_PAGE }),
         isAdmin ? api.getUsers() : Promise.resolve([]),
       ]);
-      setSessions(data);
+      setSessions([...data.open, ...data.locked]);
+      setLockedTotal(data.locked_total);
+      setLockedLoaded(data.locked.length);
       if (isAdmin) setSupervisors(users.filter(u => u.role === 'supervisor'));
     } catch (err) {
       console.error('Failed to load sessions:', err.message);
     } finally { setLoading(false); }
-  }, [supervisorFilter, isAdmin]);
+  }, [supervisorFilter, isAdmin, zohoOnly]);
+
+  // Older locked sessions, one page at a time.
+  async function loadMoreLocked() {
+    setLoadingMore(true);
+    try {
+      const data = await api.getAllSessions(supervisorFilter || undefined, { zohoOnly, lockedLimit: LOCKED_PAGE, lockedOffset: lockedLoaded });
+      setSessions(prev => {
+        const have = new Set(prev.map(s => s.id));
+        return [...prev, ...data.locked.filter(s => !have.has(s.id))];
+      });
+      setLockedTotal(data.locked_total);
+      setLockedLoaded(n => n + data.locked.length);
+    } catch (err) {
+      flash('Could not load more: ' + err.message, 'error');
+    } finally { setLoadingMore(false); }
+  }
 
   useEffect(() => { load(); }, [load]);
 
@@ -199,6 +222,7 @@ export default function SessionsPage() {
 
   async function handleToggle(sessionId, field, value) {
     setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, [field]: value } : s));
+    if (field === 'locked') { setLockedTotal(n => n + (value ? 1 : -1)); setLockedLoaded(n => n + (value ? 1 : -1)); }
     try {
       const updated = await api.updateSession(sessionId, { [field]: value });
       if (field === 'locked' && value) {
@@ -208,15 +232,16 @@ export default function SessionsPage() {
     } catch (err) {
       console.error('Toggle failed:', err.message);
       setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, [field]: !value } : s));
+      if (field === 'locked') { setLockedTotal(n => n - (value ? 1 : -1)); setLockedLoaded(n => n - (value ? 1 : -1)); }
       flash('Could not save: ' + err.message, 'error');
     }
   }
 
-  // "Zoho Sessions Only" hides pre-Zoho orphans (never posted → no occurrence id).
-  const base = zohoOnly ? sessions.filter(s => s.zoho_note_id) : sessions;
+  // "Zoho Sessions Only" hides pre-Zoho orphans (never posted → no occurrence id) — filtered on the server.
+  const base = sessions;
   const completed = base.filter(s => s.status === 'completed');
   const buckets = {
-    ready:     completed.filter(s => s.ready_to_lock && !s.locked),
+    ready:     base.filter(s => s.ready_to_lock && !s.locked), // every flagged session, cancelled ones included, so the flag can be fixed
     awaiting:  completed.filter(s => s.email_sent && !s.ready_to_lock && !s.locked),
     needsNote: completed.filter(s => !s.email_sent),
     locked:    completed.filter(s => s.locked),
@@ -224,6 +249,11 @@ export default function SessionsPage() {
     all:       base,
   };
   const counts = Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, v.length]));
+  // Only a page of locked sessions is loaded; the tiles show the real totals.
+  const lockedLoadedNow = buckets.locked.length;
+  counts.locked = Math.max(lockedTotal, lockedLoadedNow);
+  counts.all = base.length - lockedLoadedNow + counts.locked;
+  const moreLocked = lockedLoaded < lockedTotal && (filter === 'locked' || filter === 'all');
 
   const rows = [...buckets[filter]].sort((a, b) => {
     const va = sortVal(a, sort.key), vb = sortVal(b, sort.key);
@@ -315,7 +345,13 @@ export default function SessionsPage() {
       {activeTile && rows.length > 0 && (
         <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--gray-500)' }}>
           Showing <strong>{rows.length}</strong> {activeTile.label.toLowerCase()} · {counts.locked} locked so far
+          {moreLocked && <> · newest {lockedLoaded} of {lockedTotal} locked loaded</>}
         </div>
+      )}
+      {moreLocked && (
+        <button className="btn btn-outline btn-sm" onClick={loadMoreLocked} disabled={loadingMore} style={{ marginTop: 10 }}>
+          {loadingMore ? 'Loading…' : `Load ${Math.min(LOCKED_PAGE, lockedTotal - lockedLoaded)} more locked`}
+        </button>
       )}
 
       {/* Toast */}

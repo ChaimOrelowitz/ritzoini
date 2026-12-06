@@ -197,12 +197,52 @@ router.get('/calendar', requireAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/sessions/all -- sessions dashboard across all groups
+// GET /api/sessions/all -- Sessions page.
+// Supabase caps a request at 1000 rows, and this used to ask for every session
+// at once (oldest first), so anything newer than the 1000th row never showed.
+// Now: every session that is NOT locked (the work still to do) is fetched in
+// full, page by page; locked sessions — the only list that grows forever — come
+// newest first, `locked_limit` at a time from `locked_offset`, with a true count.
+//   ?supervisor_id=  ?zoho_only=1  ?locked_limit=200  ?locked_offset=0
 router.get('/all', requireAuth, async (req, res) => {
   try {
     const { supervisor_id } = req.query;
+    const zohoOnly = req.query.zoho_only === '1' || req.query.zoho_only === 'true';
+    const lockedLimit = Math.min(Math.max(parseInt(req.query.locked_limit, 10) || 200, 1), 1000);
+    const lockedOffset = Math.max(parseInt(req.query.locked_offset, 10) || 0, 0);
+    const supervisorId = req.user.role === 'supervisor' ? req.user.id : supervisor_id;
 
-    let query = supabase
+    const base = (opts) => {
+      let q = supabase
+        .from('sessions')
+        .select(`
+          id, group_id, session_number, session_date, scheduled_date,
+          start_time, scheduled_time, ecw_time, status, email_sent, email_sent_at, email_message_id,
+          ready_to_lock, ready_to_lock_at, locked, locked_at, zoho_note_id, zoho_posted,
+          group:groups!inner(id, internal_name, group_name, supervisor_id)
+        `, opts)
+        .not('status', 'in', '("cancelled","group_ended","skipped")')
+        .not('groups.status', 'eq', 'archived');
+      if (supervisorId) q = q.eq('groups.supervisor_id', supervisorId);
+      if (zohoOnly) q = q.not('zoho_note_id', 'is', null);
+      return q;
+    };
+
+    // Not locked: all of it, 1000 at a time.
+    const open = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await base()
+        .or('locked.is.null,locked.eq.false')
+        .order('session_date', { ascending: true }).order('id', { ascending: true })
+        .range(from, from + 999);
+      if (error) throw error;
+      open.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+
+    // Still flagged Ready to Lock but cancelled / skipped / group ended (or in an
+    // archived group): normally hidden, but shown so the flag can be corrected.
+    let flagged = supabase
       .from('sessions')
       .select(`
         id, group_id, session_number, session_date, scheduled_date,
@@ -210,19 +250,23 @@ router.get('/all', requireAuth, async (req, res) => {
         ready_to_lock, ready_to_lock_at, locked, locked_at, zoho_note_id, zoho_posted,
         group:groups!inner(id, internal_name, group_name, supervisor_id)
       `)
-      .not('status', 'in', '("cancelled","group_ended","skipped")')
-      .not('groups.status', 'eq', 'archived')
-      .order('session_date', { ascending: true });
+      .eq('ready_to_lock', true)
+      .or('locked.is.null,locked.eq.false');
+    if (supervisorId) flagged = flagged.eq('groups.supervisor_id', supervisorId);
+    if (zohoOnly) flagged = flagged.not('zoho_note_id', 'is', null);
+    const { data: flaggedRows, error: fErr } = await flagged;
+    if (fErr) throw fErr;
+    const have = new Set(open.map(s => s.id));
+    for (const s of flaggedRows || []) if (!have.has(s.id)) open.push(s);
 
-    if (req.user.role === 'supervisor') {
-      query = query.eq('groups.supervisor_id', req.user.id);
-    } else if (supervisor_id) {
-      query = query.eq('groups.supervisor_id', supervisor_id);
-    }
+    // Locked: one page, newest first, plus the total.
+    const { data: locked, count: lockedTotal, error: lErr } = await base({ count: 'exact' })
+      .eq('locked', true).eq('status', 'completed')
+      .order('session_date', { ascending: false }).order('id', { ascending: false })
+      .range(lockedOffset, lockedOffset + lockedLimit - 1);
+    if (lErr) throw lErr;
 
-    const { data, error } = await query;
-    if (error) throw error;
-    res.json(data || []);
+    res.json({ open, locked: locked || [], locked_total: lockedTotal || 0 });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -867,3 +911,5 @@ module.exports = router;
 module.exports.autoCompleteSessions = autoCompleteSessions;
 module.exports.cancelSessionCore = cancelSessionCore;
 module.exports.reflectZohoCancellations = reflectZohoCancellations;
+module.exports.logLockChange = logLockChange;
+module.exports.checkGroupAutoComplete = checkGroupAutoComplete;

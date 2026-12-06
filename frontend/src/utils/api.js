@@ -40,9 +40,14 @@ export const api = {
     const qs = params.toString();
     return authFetch(`/api/sessions/calendar${qs ? `?${qs}` : ''}`);
   },
-  getAllSessions: (supervisorId) => {
-    const qs = supervisorId ? `?supervisor_id=${supervisorId}` : '';
-    return authFetch(`/api/sessions/all${qs}`);
+  // → { open, locked, locked_total }: every not-locked session, plus one page of locked ones (newest first).
+  getAllSessions: (supervisorId, { zohoOnly = false, lockedLimit = 200, lockedOffset = 0 } = {}) => {
+    const params = new URLSearchParams();
+    if (supervisorId) params.set('supervisor_id', supervisorId);
+    if (zohoOnly) params.set('zoho_only', '1');
+    params.set('locked_limit', String(lockedLimit));
+    params.set('locked_offset', String(lockedOffset));
+    return authFetch(`/api/sessions/all?${params.toString()}`);
   },
   updateSession: (id, body) => authFetch(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   cancelSession:    (id, add_session = true) => authFetch(`/api/sessions/${id}/cancel`, { method: 'POST', body: JSON.stringify({ add_session }) }),
