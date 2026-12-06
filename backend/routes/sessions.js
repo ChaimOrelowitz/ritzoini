@@ -293,7 +293,9 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // PATCH /api/sessions/:id
-router.patch('/:id', requireAuth, async (req, res) => {
+// The Sessions page's edit / Locked checkbox. Named so the eCW extension's lock
+// (routes/ecwLock.js) runs this exact same code — same Zoho update, same log.
+async function patchSession(req, res) {
   try {
     const { data: session } = await supabase
       .from('sessions')
@@ -424,7 +426,8 @@ router.patch('/:id', requireAuth, async (req, res) => {
 
     res.json(data);
   } catch (err) { res.status(500).json({ error: err.message }); }
-});
+}
+router.patch('/:id', requireAuth, patchSession);
 
 /**
  * POST /api/sessions/:id/cancel
@@ -911,5 +914,4 @@ module.exports = router;
 module.exports.autoCompleteSessions = autoCompleteSessions;
 module.exports.cancelSessionCore = cancelSessionCore;
 module.exports.reflectZohoCancellations = reflectZohoCancellations;
-module.exports.logLockChange = logLockChange;
-module.exports.checkGroupAutoComplete = checkGroupAutoComplete;
+module.exports.patchSession = patchSession;

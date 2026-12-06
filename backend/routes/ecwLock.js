@@ -7,16 +7,18 @@
 //
 // Authenticates with the same shared key the extension already uses for
 // Payments 2.0 ingest (ECW_INGEST_KEY / x-ecw-key) — there's no user login in
-// the extension. Writes only sessions.locked / locked_at, same as the Lock
-// button (POST /api/sessions/:id/lock).
+// the extension. Marking it locked runs the exact code the Sessions page's
+// Locked checkbox runs (patchSession in routes/sessions.js with {locked:true}),
+// so it has the same outcome as a human click — including Ritzoini updating
+// Zoho. The extension itself never talks to Zoho.
 
 const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const supabase = require('../db/supabase');
-const { logLockChange, checkGroupAutoComplete } = require('./sessions');
+const { patchSession } = require('./sessions');
 
-const EXTENSION_USER = { id: null, email: 'eCW extension' };
+const EXTENSION_USER = { id: null, email: 'eCW extension', role: 'admin' };
 
 router.use((req, res, next) => {
   const key = process.env.ECW_INGEST_KEY;
@@ -48,22 +50,14 @@ router.get('/ready', async (req, res) => {
 });
 
 // The extension confirmed this session's group visit is locked in eCW.
+// Same as clicking the Locked checkbox: PATCH /api/sessions/:id { locked: true }.
 router.post('/:id/locked', async (req, res) => {
   try {
     const { data: session } = await supabase.from('sessions')
-      .select('id, group_id, ready_to_lock, locked').eq('id', req.params.id).maybeSingle();
+      .select('id, locked').eq('id', req.params.id).maybeSingle();
     if (!session) return res.status(404).json({ error: 'Session not found' });
     if (session.locked) return res.json({ ok: true, already: true });
-    if (!session.ready_to_lock) return res.status(409).json({ error: 'Session is no longer marked Ready to Lock' });
-
-    const { error } = await supabase.from('sessions')
-      .update({ locked: true, locked_at: new Date().toISOString() })
-      .eq('id', session.id);
-    if (error) throw error;
-    const ecwGroupId = req.body?.ecw_group_id ? String(req.body.ecw_group_id) : null;
-    await logLockChange(EXTENSION_USER, session.id, 'lock', { source: 'ecw_extension', ecw_group_id: ecwGroupId });
-    if (session.group_id) await checkGroupAutoComplete(session.group_id);
-    res.json({ ok: true });
+    await patchSession({ params: { id: session.id }, body: { locked: true }, user: EXTENSION_USER }, res);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
