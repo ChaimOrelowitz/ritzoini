@@ -45,6 +45,10 @@ app.propfind('/', carddav.discovery);
 // handler still demands CardDAV credentials on top of a valid signature.
 app.use('/internal/dav-bridge', require('./routes/davBridge'));
 
+// MCP connector for ChatGPT (secret-link auth, operational data only). Its own
+// larger body limit, since pay stub attachments arrive base64-encoded.
+app.use('/mcp', express.json({ limit: '30mb' }), require('./routes/mcp'));
+
 app.use(express.json({ limit: '5mb' }));
 
 // Routes

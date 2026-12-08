@@ -129,6 +129,14 @@ Three things that bite:
   `app_settings`) — not the old simulated/SMTP path `services/email.js`
   describes (that file is dead code, nothing requires it).
 
+## ChatGPT MCP connector
+`routes/mcp.js`, mounted at `/mcp/<MCP_SECRET>` — a stateless MCP (Streamable
+HTTP, plain JSON) server so ChatGPT can read Ritzoini and file payroll emails
+(`import_pay_email` → the Payments 2.0 importer). **Operational data only, by
+the owner's decision: never expose SOAP notes, OO raw_notes/AI fields,
+transcripts or peer notes through it.** eCW state is only as fresh as the eCW
+extension's last pull; tools report that age.
+
 ## Gotchas
 - Node doesn't hot-reload — a background `node server.js` keeps running old
   code after an edit. Kill and restart before re-testing.
