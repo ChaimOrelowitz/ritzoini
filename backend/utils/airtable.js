@@ -122,8 +122,15 @@ async function fetchSupervisionSchedule(supervisorId) {
 // Individual supervision sessions the supervisor runs -- matched via the slot's
 // supervisor lookup and the manual-supervisor link, so both recurring and
 // one-off sessions are caught. Newest first, capped to a recent window.
+// In a formula, ARRAYJOIN() of a link/lookup field yields the linked records'
+// primary-field values (names), not record IDs -- so the record-ID check alone
+// never matches. Match the supervisor's name too; keep the ID check in case
+// the field ever holds IDs.
 async function fetchSupervisionSessions(supervisorId, { limit = 100 } = {}) {
-  const cond = f => `FIND("${supervisorId}",ARRAYJOIN({${f}}))>0`;
+  const rec  = await call(`${TABLES.supervisors}/${supervisorId}`);
+  const name = String(rec.fields?.['Supervisor Name'] || '').replace(/"/g, '\\"');
+  const needles = [supervisorId, ...(name ? [name] : [])];
+  const cond = f => needles.map(n => `FIND("${n}",ARRAYJOIN({${f}}))>0`).join(',');
   const formula = `OR(${cond('Supervisor (from Session Slot)')},${cond('Supervisor (Manual)')})`;
   const fields  = ['Session Date', 'Status', 'Session Slot Name (from Session Slot)',
                    'Display Start Time', 'Display End Time', 'Day of Week',

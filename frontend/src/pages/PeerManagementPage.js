@@ -140,6 +140,8 @@ export default function PeerManagementPage() {
         </p>
       )}
 
+      {!payrollOnly && <ThisWeekCard schedule={supervision.schedule} sessions={supervision.sessions} peers={caseload} />}
+
       <div style={{ display: 'flex', gap: 4, marginBottom: 18, marginTop: payrollOnly ? 18 : 0, borderBottom: '1px solid var(--gray-200)' }}>
         {TABS.map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)} style={{
@@ -156,6 +158,105 @@ export default function PeerManagementPage() {
       {tab === 'dates'    && <DatesTab history={history} knownPeers={knownPeers} reload={load} />}
       {tab === 'payroll'  && <PayrollTab periods={periods} reload={load} readOnly={payrollOnly} />}
       {tab === 'sessions' && <SessionsTab schedule={supervision.schedule} sessions={supervision.sessions} />}
+    </div>
+  );
+}
+
+// ── This week's supervision ───────────────────────────────────────
+// Which cohort meets this week. Weekly slots always meet; every-other-week
+// slots alternate, anchored on the last date that cohort actually met —
+// an Airtable session record if there is one, otherwise the most common
+// "Last Supervision" date among the cohort's peers on the slot's weekday.
+
+const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const cohortOf = v => {
+  if (typeof v === 'string' && v.startsWith('[')) { try { v = JSON.parse(v); } catch { /* keep as-is */ } }
+  return (Array.isArray(v) ? v[0] : v) || null;
+};
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayNum = iso => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+const GONE = new Set(['Deactivated', 'No Longer Working']);
+
+function cohortAnchor(cohort, dow, sessions, peers) {
+  const held = sessions
+    .filter(x => x.date && cohortOf(x.cohort) === cohort && (!x.status || !/cancel/i.test(x.status)))
+    .map(x => x.date.slice(0, 10)).sort();
+  if (held.length) return held[held.length - 1];
+  const tally = {};
+  peers.forEach(p => {
+    const d = p.last_supervision && p.last_supervision.slice(0, 10);
+    if (!d || cohortOf(p.cohort) !== cohort) return;
+    if (new Date(d + 'T12:00:00').getDay() !== dow) return;
+    tally[d] = (tally[d] || 0) + 1;
+  });
+  const best = Object.entries(tally).sort((a, b) => (b[1] - a[1]) || b[0].localeCompare(a[0]))[0];
+  return best ? best[0] : null;
+}
+
+function ThisWeekCard({ schedule, sessions, peers }) {
+  const today = new Date();
+  const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay());
+  const todayIso = isoDay(today);
+
+  const slots = schedule.filter(s => s.active && !s.manual && DOW.includes(s.day)).map(s => {
+    const dow = DOW.indexOf(s.day);
+    const date = isoDay(new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + dow));
+    const cohort = cohortOf(s.cohort);
+    let meets = true, anchor = null;
+    if (/other/i.test(s.frequency || '')) {
+      anchor = cohortAnchor(cohort, dow, sessions, peers);
+      meets = anchor ? Math.round((dayNum(date) - dayNum(anchor)) / 7) % 2 === 0 : null;
+    }
+    return { ...s, cohort, date, meets, anchor };
+  });
+  if (!slots.length) return null;
+
+  const on  = slots.filter(s => s.meets === true);
+  const off = slots.filter(s => s.meets === false);
+  const unk = slots.filter(s => s.meets === null);
+
+  return (
+    <div style={{ background: 'white', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', padding: '14px 18px', marginBottom: 18 }}>
+      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8 }}>
+        This week's group supervision
+      </div>
+      {!on.length && !unk.length && <div style={{ fontSize: '0.88rem', color: 'var(--gray-500)' }}>No group supervision this week.</div>}
+      {on.map(s => {
+        const members = peers.filter(p => cohortOf(p.cohort) === s.cohort && !GONE.has(p.status))
+          .sort((a, b) => (a.peer_name || '').localeCompare(b.peer_name || ''));
+        const when = s.date === todayIso ? 'Today' : '';
+        return (
+          <div key={s.airtable_id} style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '1rem' }}>
+                {s.cohort ? `Cohort ${s.cohort}` : 'Group'} · {when && `${when}, `}{fmtLong(s.date).replace(/, \d{4}$/, '')} ({s.day}) · {s.start}–{s.end}
+              </span>
+              {s.zoom && <a href={s.zoom} target="_blank" rel="noreferrer" style={{ fontSize: '0.8rem', color: 'var(--navy)' }}>Join Zoom</a>}
+              {s.phone && s.phone !== 'unknown' && <span style={{ fontSize: '0.75rem', color: 'var(--gray-400)' }}>☎ {s.phone}</span>}
+            </div>
+            {members.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {members.map(p => (
+                  <span key={p.peer_airtable_id || p.airtable_id} title={`Last supervision: ${fmt(p.last_supervision)}`} style={{
+                    fontSize: '0.78rem', padding: '3px 9px', borderRadius: 999,
+                    background: (STATUS_COLORS[p.status] || {}).bg || '#f3f4f6', color: (STATUS_COLORS[p.status] || {}).fg || '#374151',
+                  }}>{p.peer_name}{p.status && p.status !== 'Active' ? ` · ${p.status}` : ''}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {unk.map(s => (
+        <div key={s.airtable_id} style={{ fontSize: '0.84rem', color: '#854d0e', marginBottom: 4 }}>
+          {s.cohort ? `Cohort ${s.cohort}` : s.name}: every other week, but there's no past meeting to tell which week — check Airtable.
+        </div>
+      ))}
+      {off.length > 0 && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--gray-400)', marginTop: 4 }}>
+          Off this week: {off.map(s => `Cohort ${s.cohort || '?'} (next ${fmtLong(isoDay(new Date(new Date(s.date + 'T12:00:00').getTime() + 7 * 86400000)))})`).join(', ')}
+        </div>
+      )}
     </div>
   );
 }
