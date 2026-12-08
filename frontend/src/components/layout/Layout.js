@@ -99,6 +99,11 @@ export default function Layout() {
           </NavLink>
         )}
         {isAdmin && (
+          <NavLink to="/ecw-check" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <span className="nav-icon">🧾</span> eCW Check
+          </NavLink>
+        )}
+        {isAdmin && (
           <NavLink to="/zoho-sync" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             <span className="nav-icon">🔗</span> Zoho Sync
           </NavLink>

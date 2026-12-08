@@ -70,7 +70,7 @@ export default function Payments2Page() {
       </div>
 
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--gray-200)', marginBottom: 22, overflowX: 'auto' }}>
-        {[['overview', 'Overview'], ['paydays', 'Paydays'], ['sessions', 'All sessions'], ['ecw', 'eCW check'], ['settings', 'Settings']].map(([k, l]) => (
+        {[['overview', 'Overview'], ['paydays', 'Paydays'], ['sessions', 'All sessions'], ['settings', 'Settings']].map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} style={{
             background: 'none', border: 'none', cursor: 'pointer', padding: '9px 16px', fontSize: '0.9rem', fontWeight: 700, whiteSpace: 'nowrap',
             color: tab === k ? 'var(--navy)' : 'var(--gray-400)', marginBottom: -1,
@@ -84,7 +84,6 @@ export default function Payments2Page() {
       {tab === 'overview' && (data ? <Overview data={data} reload={load} goPayday={goPayday} goLedger={goLedger} /> : !error && <Spinner />)}
       {tab === 'paydays' && (data ? <Paydays slots={data.slots} paydays={data.paydays} open={openPayday} setOpen={setOpenPayday} reload={load} /> : <Spinner />)}
       {tab === 'sessions' && <Ledger filter={ledgerFilter} setFilter={setLedgerFilter} onChanged={load} />}
-      {tab === 'ecw' && <EcwCheck />}
       {tab === 'settings' && <Settings paydays={data?.paydays || []} onChanged={load} />}
 
       {showAdd && <AddModal onClose={() => { setShowAdd(false); load(); }} />}
@@ -862,7 +861,7 @@ function Flag({ children, tone = '#6d28d9' }) {
 }
 const isFlagged = s => s.double_billed || s.entered_twice || s.twin || s.am_typo || s.open_changes || s.missing_from_export;
 
-function EcwCheck() {
+export function EcwCheck() {
   const [v, setV] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);

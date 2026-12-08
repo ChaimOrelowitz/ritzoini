@@ -10,6 +10,7 @@ import CalendarPage from './pages/CalendarPage';
 import SetPasswordPage from './pages/SetPasswordPage';
 import PaymentsPage from './pages/PaymentsPage';
 import Payments2Page from './pages/Payments2Page';
+import EcwCheckPage from './pages/EcwCheckPage';
 import ZohoSyncPage from './pages/ZohoSyncPage';
 import RosterPage from './pages/RosterPage';
 import SessionsPage from './pages/SessionsPage';
@@ -72,6 +73,9 @@ export default function App() {
           } />
           <Route path="payments2" element={
             <PrivateRoute adminOnly><Payments2Page /></PrivateRoute>
+          } />
+          <Route path="ecw-check" element={
+            <PrivateRoute adminOnly><EcwCheckPage /></PrivateRoute>
           } />
           {/* Legacy redirect */}
           <Route path="activity" element={
