@@ -137,6 +137,16 @@ the owner's decision: never expose SOAP notes, OO raw_notes/AI fields,
 transcripts or peer notes through it.** eCW state is only as fresh as the eCW
 extension's last pull; tools report that age.
 
+## Notes bot API
+`routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one
+outside AI bot can pull peer notes, run the AI review, sign and reopen. **It
+carries PHI and signs as the supervisor**; it is deliberately separate from the
+MCP connector above. Off unless `NOTES_BOT_API_KEY` is set;
+`NOTES_BOT_READ_ONLY=on` blocks sign/reopen. Bot decisions are stored as
+`ai_flags.bot_action`, never `human_review`, so the AI reviewer doesn't learn
+from another AI. The review batch itself lives in `utils/psBatch.js`, shared
+with the Co-Sign page. **Full doc: `backend/docs/NOTES_BOT_API.md`.**
+
 ## Gotchas
 - Node doesn't hot-reload — a background `node server.js` keeps running old
   code after an edit. Kill and restart before re-testing.

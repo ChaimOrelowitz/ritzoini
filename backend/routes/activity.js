@@ -43,7 +43,8 @@ router.get('/users', async (req, res) => {
     const { data, error } = await supabase.from('profiles')
       .select('email, role').in('role', ['admin', 'supervisor']).order('email');
     if (error) throw error;
-    res.json((data || []).map(p => p.email).filter(Boolean));
+    // The notes bot (routes/notesBot.js) has no profile but does appear in the log.
+    res.json([...(data || []).map(p => p.email).filter(Boolean), 'notes-bot@api']);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

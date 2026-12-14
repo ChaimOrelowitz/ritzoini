@@ -5,9 +5,10 @@ const { requireAuth, requireAdmin, requireCoSign } = require('../middleware/auth
 const { DEFAULT_CORE_REVIEW_PROMPT, DEFAULT_OFFSITE_PROMPT, dateKeyOf } = require('../utils/peerSupervisorEngine');
 const { sendReopenNotification } = require('../utils/reopenNotify');
 const { ingestQueue, ingestCrmQueue, pendingCorpus, judgeNote, closeCrmNote,
-        reviewBatch, awaitingCount } = require('../utils/psIngest');
+        awaitingCount } = require('../utils/psIngest');
+const { runReviewBatch, isBatchRunning } = require('../utils/psBatch');
 const { logActivity, psNoteRefs, plural } = require('../utils/activityLog');
-const { recordHumanReviews, maybeLearn, snapshotPrompts, loadState, getSetting, HISTORY_KEY } = require('../utils/psLearning');
+const { recordHumanReviews, snapshotPrompts, loadState, getSetting, HISTORY_KEY } = require('../utils/psLearning');
 const { CrmPortalClient, sourceOf, checkExtensionToken, rotateExtensionToken,
         receiveSession, sessionStatus, STAY_IN_INSYNC_KEY, CRM_ENABLED } = require('../utils/crmPortal');
 
@@ -473,8 +474,7 @@ router.get('/cosign/pull', async (req, res) => {
 // waiting notes, oldest visit first. First, if the Reviewer has recorded calls
 // the instructions haven't been updated from, the learning step edits the two
 // Settings prompts (utils/psLearning.js) — so this batch is judged by what the
-// last one taught. Only one batch runs at a time.
-let batchRunning = false;
+// last one taught. Only one batch runs at a time (utils/psBatch.js).
 router.get('/cosign/review-batch', async (req, res) => {
   const who = await sseCoSignAuth(req, res);
   if (!who) return;
@@ -484,34 +484,20 @@ router.get('/cosign/review-batch', async (req, res) => {
   res.flushHeaders();
   const send = (type, data) => res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
 
-  if (batchRunning) { send('error', { message: 'A review batch is already running.' }); return res.end(); }
-  batchRunning = true;
+  if (isBatchRunning()) { send('error', { message: 'A review batch is already running.' }); return res.end(); }
   try {
     const size = Math.min(50, Math.max(1, Number(req.query.size) || 10));
-    send('progress', { msg: 'Checking for new feedback...', pct: 3 });
-    const learn = await maybeLearn(await buildEngine(),
-      { report: msg => send('progress', { msg, pct: 10 }) });
-    // Rebuilt after learning so the reviews use the instructions just edited.
-    const engine = await buildEngine();
-    send('progress', { msg: 'Starting reviews...', pct: 28 });
-    const stats = await reviewBatch(engine, { size, onProgress: (msg, pct) => send('progress', { msg, pct }) });
-    stats.learned = learn.learned;
-    stats.tidied  = learn.tidied;
-    if (learn.waiting) stats.learnWaiting = learn.waiting;
-    if (learn.error) stats.learnError = learn.error;
-    if (learn.tidyError) stats.tidyError = learn.tidyError;
-    console.log(`[PS batch] reviewed=${stats.reviewed} aiCalls=${engine.aiCallCount} learned=${learn.learned} remaining=${stats.remaining}`);
+    const stats = await runReviewBatch({ size, report: (msg, pct) => send('progress', { msg, pct }) });
     send('done', { stats });
     await logActivity({ user: who, area: 'cosign', action: 'review_batch',
       summary: `AI-reviewed ${plural(stats.reviewed || 0, 'note')} — ${stats.flagged || 0} flagged, ${stats.clean || 0} clean`
-        + (learn.learned ? '; instructions updated from feedback' : ''),
+        + (stats.learned ? '; instructions updated from feedback' : ''),
       details: { stats } });
   } catch (err) {
     send('error', { message: err.message });
     await logActivity({ user: who, area: 'cosign', action: 'review_batch',
       summary: `AI review batch failed: ${err.message}`, details: { error: err.message } });
   } finally {
-    batchRunning = false;
     res.end();
   }
 });
@@ -1024,3 +1010,4 @@ router.post('/caseload/cron', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.composeSuggestedReopenMessage = composeSuggestedReopenMessage;
