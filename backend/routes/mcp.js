@@ -1,5 +1,10 @@
-// MCP server for ChatGPT (or any MCP client) — a read-mostly window into
-// Ritzoini, plus one write: filing pay stubs / session lists from email.
+// MCP server for ChatGPT (or any MCP client): read Ritzoini's operational state,
+// and do what the operator does — session status and lock flags, Zoho note
+// reposts, pay stubs and paid-session lists (utils/mcpOperator.js).
+// Tool list and request formats: docs/MCP_API.md.
+//
+// Every call of a write tool, failed ones included, is logged to activity_log
+// as mcp@api (see audit below).
 //
 // Transport: MCP "Streamable HTTP", stateless. Every request is a JSON-RPC
 // POST answered with plain JSON (no SSE stream, no session id).
@@ -23,13 +28,13 @@ const supabase = require('../db/supabase');
 const S = require('../utils/pay2/service');
 const ECW = require('../utils/pay2/ecw');
 const { importBatch } = require('../utils/pay2/importer');
+const { operatorTools, importResult, MCP_USER } = require('../utils/mcpOperator');
 const { fetchSupervisionSchedule, fetchSupervisionSessions } = require('../utils/airtable');
 const { safeEqual, rateLimiter, requireHttps, noStore } = require('../utils/privateAccess');
 const { logActivity } = require('../utils/activityLog');
 
-const SERVER = { name: 'ritzoini', version: '1.0.0' };
+const SERVER = { name: 'ritzoini', version: '1.1.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const CHATGPT_USER = { id: null, email: 'ChatGPT (MCP)', role: 'admin' };
 
 // ── auth ───────────────────────────────────────────────────────────────────
 function authorized(req) {
@@ -311,19 +316,23 @@ const TOOLS = [
   {
     name: 'lock_queue',
     title: 'What needs locking',
-    description: 'Everything stuck in the locking pipeline over the last days_back days (default 60): sessions marked Ready to Lock in Ritzoini but not locked, sessions eCW shows still need locking or check-in, and mismatches between Ritzoini and eCW lock state.',
+    description: 'Everything stuck in the locking pipeline, with session ids. Sessions marked Ready to Lock in Ritzoini but not locked, and cancelled ones still marked Ready to Lock (fix with update_session): both at any age, and together they are the list the eCW extension tries to lock. Also, over the last days_back days (default 60), sessions eCW shows still need locking or check-in and mismatches between Ritzoini and eCW lock state.',
     annotations: READ,
     inputSchema: { type: 'object', properties: { days_back: { type: 'integer', minimum: 1, maximum: 400 } } },
     async run(a) {
       cache = null;
       const d = await data();
       const since = addDays(todayET(), -(a.days_back || 60));
-      const all = mergedSessions(d).filter(s => s.ritzoini?.session_status !== 'cancelled' && String(s.date) >= since);
-      const pick = f => all.filter(f).sort((x, y) => String(x.date).localeCompare(String(y.date)))
-        .map(s => ({ date: s.date, time: s.time, group: s.group, billing_name: s.billing_name, verdict: lockVerdict(s) }));
+      const merged = mergedSessions(d);
+      const didNotHappen = s => ['cancelled', 'skipped', 'group_ended'].includes(s.ritzoini?.session_status);
+      const flagged = s => s.ritzoini?.ready_to_lock && !s.ritzoini.locked;
+      const all = merged.filter(s => s.ritzoini?.session_status !== 'cancelled' && String(s.date) >= since);
+      const pick = (f, from = all) => from.filter(f).sort((x, y) => String(x.date).localeCompare(String(y.date)))
+        .map(s => ({ session_id: s.ritzoini_session_id, session_status: s.ritzoini?.session_status || null, date: s.date, time: s.time, group: s.group, billing_name: s.billing_name, verdict: lockVerdict(s) }));
       return {
         ecw_data: freshness(d.ecw),
-        ready_to_lock_in_ritzoini_not_locked: pick(s => s.ritzoini?.ready_to_lock && !s.ritzoini.locked),
+        ready_to_lock_in_ritzoini_not_locked: pick(s => flagged(s) && !didNotHappen(s), merged),
+        cancelled_but_still_ready_to_lock: pick(s => flagged(s) && didNotHappen(s), merged),
         ecw_needs_locking: pick(s => s.ecw?.status === 'to_lock'),
         ecw_not_checked_in_by_office: pick(s => s.ecw?.status === 'not_checked_in'),
         locked_in_ecw_not_marked_in_ritzoini: pick(s => s.ecw?.locked_in_ecw_but_not_marked_in_ritzoini),
@@ -439,28 +448,30 @@ const TOOLS = [
       }).compile().build((err, buf) => (err ? reject(err) : resolve(buf))));
       const name = `${(a.subject || 'email').replace(/[^\w .-]+/g, '').slice(0, 60) || 'email'}.eml`;
       const r = await importBatch([{ originalname: name, buffer: eml, mimetype: 'message/rfc822' }], { pay_date: isoDate(a.pay_date) });
-      cache = null;
-      await logActivity({ user: CHATGPT_USER, area: 'payments', action: 'import', summary: `ChatGPT filed "${a.subject || 'email'}"`,
-        details: { results: r.results.map(x => ({ kind: x.kind, outcome: x.outcome, pay_date: x.pay_date })), skipped: r.skipped } });
-      return {
-        results: r.results.map(x => ({
-          kind: x.kind, outcome: x.outcome, message: x.message || undefined, pay_date: x.pay_date, how_payday_was_chosen: x.how,
-          lines: x.lines, auto_matched: x.auto_matched, needs_review: x.needs_review,
-          list_total: dollars(x.list_cents), gross: dollars(x.gross_cents), payday_status: x.status,
-          suggested_pay_date: x.suggested, sessions_from: x.first_date, sessions_to: x.last_date, preview: x.preview,
-        })),
-        skipped: r.skipped,
-        next_step: r.results.some(x => x.outcome === 'needs_date')
-          ? "A list couldn't be placed on a payday for certain. Ask the user which payday it is (suggested_pay_date is Ritzoini's guess) and call again with pay_date."
-          : undefined,
-      };
+      return importResult(r);
     },
+    write: { area: 'payments', action: 'import', describe: (a, out) => ({
+      summary: `Filed email "${a.subject || 'no subject'}"`,
+      details: { results: out?.results.map(x => ({ kind: x.kind, outcome: x.outcome, pay_date: x.pay_date })), skipped: out?.skipped } }) },
   },
+  ...operatorTools({ data }),
 ];
+
+// One activity-log entry per write call, whether it worked or not. Also printed,
+// so a write still leaves a trace if the log table can't be reached.
+async function audit(tool, args, out, err) {
+  let entry;
+  try { entry = tool.write.describe(args, out); } catch (e) { entry = { summary: tool.name, details: { describe_error: e.message } }; }
+  const summary = `API: ${entry.summary}${err ? ` (failed: ${err.message})` : ''}`;
+  console.log(`[mcp write] ${tool.name} ${err ? 'FAILED' : 'ok'} — ${summary}`);
+  await logActivity({ user: MCP_USER, area: tool.write.area, action: tool.write.action, summary,
+    details: { tool: tool.name, ok: !err, ...entry.details, ...(err ? { error: err.message } : {}) } });
+}
 
 const INSTRUCTIONS = `Ritzoini is the user's group-therapy practice platform. Groups meet weekly; each session gets a note, then the office checks it in to eCW (the EHR), it gets locked, billed, and finally paid on a biweekly payday (each payday has a pay stub and a list of sessions).
 Start with ritzoini_overview. For "is session X locked?" use check_session_lock — it always reads the latest data and says how fresh the eCW pull is; quote that freshness when answering the office.
-To file payroll emails (pay stubs / session lists from the office), use import_pay_email with the email exactly as received.
+To file a whole payroll email as received, use import_pay_email; for a stub or a list on its own, use upload_pay_stub or upload_paid_sessions. Read what matched with payment_match_results.
+update_session and repost_zoho_note change live records in Ritzoini and Zoho. Act on one session at a time, by the session id from search_sessions or lock_queue, and only as the user asked. Every write is logged.
 This connector exposes operational data only — it has no clinical note or transcript text, by design.`;
 
 // ── JSON-RPC ───────────────────────────────────────────────────────────────
@@ -488,8 +499,13 @@ async function handle(msg) {
   if (method === 'tools/call') {
     const tool = TOOLS.find(t => t.name === params?.name);
     if (!tool) return fail(-32602, `Unknown tool: ${params?.name}`);
+    const args = params?.arguments || {};
     try {
-      const out = await tool.run(params?.arguments || {});
+      let out;
+      try { out = await tool.run(args); }
+      catch (err) { if (tool.write) await audit(tool, args, null, err); throw err; }
+      finally { if (tool.write) cache = null; }
+      if (tool.write) await audit(tool, args, out);
       return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], structuredContent: out });
     } catch (err) {
       console.error(`[mcp] ${tool.name}:`, err.message);

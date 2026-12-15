@@ -384,7 +384,9 @@ async function patchSession(req, res) {
         .eq('id', session.group_id)
         .single();
 
-      if (group?.ai_notes) {
+      // keepExistingNote (the MCP connector): never write over a note that's there.
+      const keepNote = req.keepExistingNote && !!(session.soap_note || session.notes || '').trim();
+      if (group?.ai_notes && !keepNote) {
         try {
           const { data: prevSessions } = await supabase
             .from('sessions')

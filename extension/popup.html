@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px -apple-system, system-ui, sans-serif; width: 380px; margin: 12px; color: #202124; }
+  h1 { font-size: 15px; margin: 0 0 10px; }
+  label { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; gap: 8px; }
+  input { font: inherit; }
+  input[type=text], input[type=password] { flex: 1; min-width: 0; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+  .presets button { margin: 0; padding: 6px 4px; background: #e8f0fe; color: #1a57c9; font-weight: 600; }
+  .presets button.on { background: #1a73e8; color: #fff; }
+  button { width: 100%; padding: 8px; margin-top: 6px; border: 0; border-radius: 6px; background: #1a73e8; color: #fff; font: inherit; cursor: pointer; }
+  button.plain { background: #f1f3f4; color: #202124; }
+  #custom { display: none; }
+  #msg { color: #5f6368; margin-top: 8px; min-height: 16px; }
+  .err { color: #d93025 !important; }
+  small { color: #5f6368; display: block; margin-top: 8px; }
+  details { margin-top: 10px; border-top: 1px solid #e0e0e0; padding-top: 8px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .check { justify-content: flex-start; }
+  #conn { font-size: 12px; margin-top: 4px; }
+  .lrow { display: flex; gap: 6px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid #f1f3f4; font-size: 12px; }
+  .lrow input { margin-top: 2px; }
+  .lrow .why { color: #d93025; }
+  .lrow .ok { color: #188038; }
+</style>
+</head>
+<body>
+  <h1>eCW Group Sessions</h1>
+  <div class="presets">
+    <button data-days="14">2 weeks</button>
+    <button data-days="30">30 days</button>
+    <button data-days="90">3 months</button>
+    <button data-days="182">6 months</button>
+    <button data-days="365">12 months</button>
+    <button data-days="custom">Custom…</button>
+  </div>
+  <div id="custom">
+    <label>From <input type="date" id="from"></label>
+    <label>To <input type="date" id="to"></label>
+  </div>
+  <div id="range" style="color:#5f6368"></div>
+  <button id="export">Pull</button>
+  <div id="msg"></div>
+
+  <div style="margin-top:12px;border-top:1px solid #e0e0e0;padding-top:8px">
+    <strong>Lock groups</strong> <span style="color:#188038;font-size:11px">automatic — on eCW login + every 15 min</span>
+    <button id="lockShow" class="plain">Show Ready to Lock</button>
+    <div id="lockList" style="margin-top:6px"></div>
+    <button id="lockGo" style="display:none">Lock selected</button>
+    <div id="lockMsg" style="color:#5f6368;min-height:16px;white-space:pre-wrap;margin-top:6px"></div>
+  </div>
+
+  <details id="settings">
+    <summary>Ritzoini connection</summary>
+    <label>Key <input type="password" id="appKey" placeholder="paste the key"></label>
+    <label>App <input type="text" id="appUrl" placeholder="https://ritzoini.onrender.com"></label>
+    <label class="check"><input type="checkbox" id="sendToApp"> Send pulls straight to Ritzoini</label>
+    <label class="check"><input type="checkbox" id="autoSend"> Also send the last 3 weeks automatically (hourly)</label>
+    <label class="check"><input type="checkbox" id="saveCsv"> Also save a CSV to Downloads</label>
+    <button class="plain" id="test">Test connection</button>
+    <div id="conn"></div>
+  </details>
+
+  <small>One row per client encounter, no names/DOB. Ranges over a month are pulled one month at a time. Runs in the background — you can close this. Badge = recent encounters not yet signed + billed.</small>
+  <script src="pull.js"></script>
+  <script src="payroll.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
