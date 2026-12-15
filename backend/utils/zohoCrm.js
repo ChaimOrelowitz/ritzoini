@@ -200,11 +200,15 @@ async function setOccurrenceLock(occId, locked) {
 //   Approved_notes = "Yes" (and not locked) → Ritzoini ready_to_lock
 //   Locked_Notes   = "Yes"                  → Ritzoini locked
 // Keyed by the stored occurrence id; stops polling a session once it's locked.
+// A session that didn't happen is never flagged Ready to Lock: the flag would
+// come back every run after someone cleared it, and the eCW extension locks
+// whatever is flagged.
+const DID_NOT_HAPPEN = ['cancelled', 'skipped', 'group_ended'];
 async function syncZohoLockStatus({ windowDays = 21, batch = 40, concurrency = 5 } = {}) {
   const since = new Date(Date.now() - windowDays * 864e5).toISOString().slice(0, 10);
   const { data: sessions, error } = await supabase
     .from('sessions')
-    .select('id, zoho_note_id, ready_to_lock, locked')
+    .select('id, status, zoho_note_id, ready_to_lock, locked')
     .not('zoho_note_id', 'is', null)
     .or('locked.is.null,locked.eq.false')
     .gte('session_date', since)
@@ -225,7 +229,7 @@ async function syncZohoLockStatus({ windowDays = 21, batch = 40, concurrency = 5
         const isApproved = String(occ.Approved_notes || '').toLowerCase() === 'yes';
         const upd = {};
         if (isLocked && !s.locked) { upd.locked = true; upd.locked_at = new Date().toISOString(); }
-        if (!isLocked && isApproved && !s.ready_to_lock) { upd.ready_to_lock = true; upd.ready_to_lock_at = new Date().toISOString(); }
+        if (!isLocked && isApproved && !s.ready_to_lock && !DID_NOT_HAPPEN.includes(s.status)) { upd.ready_to_lock = true; upd.ready_to_lock_at = new Date().toISOString(); }
         if (Object.keys(upd).length) {
           await supabase.from('sessions').update(upd).eq('id', s.id);
           // Zoho's own record of who last changed the occurrence and when —
@@ -266,7 +270,7 @@ async function logZohoLockChanges(changed) {
 async function zohoLockBackfill({ apply = false } = {}) {
   const { data, error } = await supabase
     .from('sessions')
-    .select('id, session_date, zoho_note_id, ready_to_lock, locked, group:groups(group_name)')
+    .select('id, status, session_date, zoho_note_id, ready_to_lock, locked, group:groups(group_name)')
     .not('zoho_note_id', 'is', null);
   if (error) throw error;
 
@@ -285,7 +289,7 @@ async function zohoLockBackfill({ apply = false } = {}) {
         const isApproved = String(occ.Approved_notes || '').toLowerCase() === 'yes';
         const upd = {};
         if (isLocked) { upd.locked = true; upd.locked_at = new Date().toISOString(); wouldLock++; }
-        else if (isApproved && !s.ready_to_lock) { upd.ready_to_lock = true; upd.ready_to_lock_at = new Date().toISOString(); wouldReady++; }
+        else if (isApproved && !s.ready_to_lock && !DID_NOT_HAPPEN.includes(s.status)) { upd.ready_to_lock = true; upd.ready_to_lock_at = new Date().toISOString(); wouldReady++; }
         if (Object.keys(upd).length) {
           if (sample.length < 25) sample.push({ date: s.session_date, group: s.group?.group_name, action: upd.locked ? 'lock' : 'ready-to-lock' });
           if (apply) { await supabase.from('sessions').update(upd).eq('id', s.id); applied++; }
@@ -305,6 +309,24 @@ async function getOccurrenceRaw(occId) {
   const body = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(`Zoho get failed: ${resp.status} ${JSON.stringify(body)}`);
   return body.data?.[0] || null;
+}
+
+// Where one session stands in Zoho right now, live. Operational fields only —
+// the note itself is reduced to has_note (routes/mcp.js returns this).
+async function zohoSessionState(sessionId) {
+  const { data: s, error } = await supabase.from('sessions')
+    .select('id, session_date, scheduled_date, zoho_note_id, group:groups!group_id(group_name, name, zoho_session_id)')
+    .eq('id', sessionId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!s) throw new Error('session not found');
+  const occ = s.zoho_note_id ? await getOccurrenceRaw(s.zoho_note_id)
+    : await findOccurrence(s.group, s.session_date || s.scheduled_date);
+  const base = { group_linked_to_zoho: !!s.group?.zoho_session_id, occurrence_found: !!occ };
+  if (!occ) return base;
+  const yes = v => String(v || '').toLowerCase() === 'yes';
+  return { ...base, occurrence_id: occ.id, has_note: !!String(occ[NOTE_FIELD] || '').trim(), status: occ[STATUS_FIELD] || null,
+    approved: yes(occ.Approved_notes), locked: yes(occ.Locked_Notes),
+    last_modified_at: occ.Modified_Time || null, last_modified_by: occ.Modified_By?.name || null };
 }
 
 // Read an occurrence's current Clinical_Note (to preserve its header).
@@ -887,4 +909,4 @@ async function getRoster() {
   });
 }
 
-module.exports = { postSoapNoteToZoho, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster, getTherapistCounts };
+module.exports = { postSoapNoteToZoho, zohoSessionState, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster, getTherapistCounts };

@@ -43,8 +43,9 @@ router.get('/users', async (req, res) => {
     const { data, error } = await supabase.from('profiles')
       .select('email, role').in('role', ['admin', 'supervisor']).order('email');
     if (error) throw error;
-    // The notes bot (routes/notesBot.js) has no profile but does appear in the log.
-    res.json([...(data || []).map(p => p.email).filter(Boolean), 'notes-bot@api']);
+    // The notes bot (routes/notesBot.js) and the MCP connector (routes/mcp.js)
+    // have no profile but do appear in the log.
+    res.json([...(data || []).map(p => p.email).filter(Boolean), 'notes-bot@api', 'mcp@api']);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

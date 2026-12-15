@@ -460,5 +460,5 @@ async function markCancelled(sessionId) {
 
 module.exports = {
   storeFile, signedUrl, attachStub, attachList, resolveListPayday, recomputePayday, rematchPayday,
-  linkItem, itemCandidates, alreadyImported, reviewQueue, setAside, buildLedger, summary, markCancelled, getPaydayByDate, OWED_FROM,
+  linkItem, itemCandidates, alreadyImported, reviewQueue, setAside, getSetAside, buildLedger, summary, markCancelled, getPaydayByDate, OWED_FROM,
 };

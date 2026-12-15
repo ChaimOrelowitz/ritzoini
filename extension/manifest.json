@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "eCW Group Session Puller",
+  "version": "1.7.1",
+  "description": "Pulls your eClinicalWorks group-session encounters to Ritzoini, and locks in eCW the sessions Ritzoini has marked Ready to Lock.",
+  "permissions": [
+    "scripting",
+    "storage",
+    "alarms",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://*.ecwcloud.com/*",
+    "https://ritzoini.onrender.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "eCW Group Sessions"
+  }
+}

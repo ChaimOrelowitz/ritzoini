@@ -129,13 +129,22 @@ Three things that bite:
   `app_settings`) — not the old simulated/SMTP path `services/email.js`
   describes (that file is dead code, nothing requires it).
 
-## ChatGPT MCP connector
-`routes/mcp.js`, mounted at `/mcp/<MCP_SECRET>` — a stateless MCP (Streamable
-HTTP, plain JSON) server so ChatGPT can read Ritzoini and file payroll emails
-(`import_pay_email` → the Payments 2.0 importer). **Operational data only, by
-the owner's decision: never expose SOAP notes, OO raw_notes/AI fields,
-transcripts or peer notes through it.** eCW state is only as fresh as the eCW
-extension's last pull; tools report that age.
+## MCP connector (operator API)
+`routes/mcp.js`, mounted at `/mcp/<MCP_SECRET>` (or a Bearer header) — a stateless
+MCP (Streamable HTTP, plain JSON) server so ChatGPT or any API client can read
+Ritzoini and do what the operator does: session status / lock flags, Zoho note
+reposts, pay stubs and paid-session lists (`utils/mcpOperator.js`). **Operational
+data only, by the owner's decision: never expose SOAP notes, OO raw_notes/AI
+fields, transcripts or peer notes through it.** Every write tool call, failed ones
+included, is logged to `activity_log` as `mcp@api`; give a new write tool a `write`
+block so it is too. eCW state is only as fresh as the eCW extension's last pull;
+tools report that age. **Full doc: `backend/docs/MCP_API.md`.**
+
+## eCW extension
+`extension/` — "eCW Group Session Puller", loaded unpacked in Chrome. Locks Ready to
+Lock sessions in eCW (`routes/ecwLock.js`) and sends encounter exports to Payments 2.0
+(`/api/payments2/ecw/ingest`). The key (`ECW_INGEST_KEY`) is typed into its popup,
+never into the files: this repo is public. See `extension/README.md`.
 
 ## Notes bot API
 `routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one
