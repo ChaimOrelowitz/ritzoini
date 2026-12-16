@@ -45,8 +45,8 @@ curl -s https://ritzoini.onrender.com/mcp \
 | `get_session` | `session_id` **required** | One session, live from the database |
 | `check_session_lock` | `date` **required**, `group` | Lock verdict and timeline |
 | `list_groups` | `include_inactive` | Groups |
-| `lock_queue` | `days_back` (60) | The lock pipeline, including `cancelled_but_still_ready_to_lock` |
-| `zoho_sync_status` | `days_back` (90), or `session_id` | Notes not in Zoho and why; with `session_id`, that session's live Zoho state |
+| `lock_queue` | `days_back` (60) | The lock pipeline, including `cancelled_but_still_ready_to_lock`; `ecw_data.extension_login` |
+| `zoho_sync_status` | `days_back` (90), or `session_id` | Notes not in Zoho and why; with `session_id`, that session's live Zoho state; `extension_login` |
 | `payments_status` | `paydays` (8) | Paydays, stub/list on file, lines needing review |
 | `payment_match_results` | `pay_date`, or `date_from` / `date_to`; `limit` (100) | `paid`, `unpaid`, `missing` |
 | `peer_supervision` | none | Cohorts, supervision sessions, caseload |
@@ -58,6 +58,26 @@ curl -s https://ritzoini.onrender.com/mcp \
   `no_note_and_not_locked`. Left out when `pay_date` is given
 - `missing`: `lines_without_a_session` (with candidate sessions), `lines_set_aside`,
   `paydays_missing_a_stub_or_list`
+
+### `extension_login`
+
+Whether the eCW extension is running and signed in to eCW. It is at
+`ecw_data.extension_login` in `lock_queue`, and at the top level in `zoho_sync_status`.
+
+| Field | Meaning |
+|---|---|
+| `heartbeat_at` | When the extension last reported; `null` if it never has |
+| `minutes_ago` | Age of that report. One is due every 15 minutes |
+| `heartbeat_late` | `true` after 40 minutes: the status is old, and the computer or browser may be off |
+| `status` | `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused`, `no_tab` |
+| `last_error` | The last sign-in problem, or `null` |
+| `last_login_attempt` | When it last tried to sign in |
+| `extension_version`, `auto_sign_in` | The copy that reported, and whether it signs itself in |
+| `note` | The same in plain words |
+
+`otp_required` and `locked_out_paused` need a person at that computer. Check
+`heartbeat_late` before trusting `status`. Before the first report only `heartbeat_at`,
+`status`, `last_error` and `note` are present.
 
 ## Write tools
 

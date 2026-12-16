@@ -17,6 +17,7 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../db/supabase');
 const { patchSession } = require('./sessions');
+const { saveHeartbeat } = require('../utils/ecwHeartbeat');
 
 const EXTENSION_USER = { id: null, email: 'eCW extension', role: 'admin' };
 
@@ -27,6 +28,15 @@ router.use((req, res, next) => {
   const ok = given.length === key.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key));
   if (!ok) return res.status(401).json({ error: 'wrong extension key' });
   next();
+});
+
+// Every 15 min the extension says whether it is signed in to eCW (shown by the MCP connector).
+router.post('/heartbeat', async (req, res) => {
+  try {
+    const { error } = await saveHeartbeat(req.body || {});
+    if (error) return res.status(400).json({ error });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // Sessions marked Ready to Lock and not yet locked.

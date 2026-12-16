@@ -22,6 +22,7 @@ const { postSoapNoteToZoho, zohoSessionState } = require('./zohoCrm');
 const { getLastSyncReport } = require('./zohoGroupPipeline');
 const { getDeliveryMode } = require('./soapNoteDelivery');
 const { patchSession } = require('../routes/sessions');
+const { extensionLogin } = require('./ecwHeartbeat');
 
 const MCP_USER = { id: null, email: 'mcp@api', role: 'admin' };
 const DID_NOT_HAPPEN = ['cancelled', 'skipped', 'group_ended'];
@@ -138,13 +139,13 @@ async function repostNote(a) {
 
 // Completed sessions whose note isn't in Zoho, and why.
 async function zohoStatus(a) {
-  if (a.session_id) return { session: await sessionState(a.session_id), zoho_now: await zohoSessionState(a.session_id) };
+  if (a.session_id) return { session: await sessionState(a.session_id), zoho_now: await zohoSessionState(a.session_id), extension_login: await extensionLogin() };
   const since = daysAgo(a.days_back || 90);
   const autoSince = daysAgo(AUTO_POST_DAYS);
-  const [rows, groups, last] = await Promise.all([
+  const [rows, groups, last, login] = await Promise.all([
     D.all(() => supabase.from('sessions').select('id, group_id, session_date, ecw_time, locked, zoho_posted, zoho_note_id, soap_note, notes')
       .eq('status', 'completed').gte('session_date', since).order('session_date').order('id')),
-    D.loadGroups(), getLastSyncReport(),
+    D.loadGroups(), getLastSyncReport(), extensionLogin(),
   ]);
   const byId = new Map(groups.map(g => [g.id, g]));
   const real = rows.filter(r => byId.get(r.group_id) && !byId.get(r.group_id).is_test);
@@ -165,6 +166,7 @@ async function zohoStatus(a) {
     completed_sessions: real.length, in_zoho: real.length - out.length,
     note_not_in_zoho: out.filter(r => r.has_note), no_note_written: out.filter(r => !r.has_note),
     last_group_sync: last && { at: last.at, source: last.source, ok: last.ok, error: last.error, fetched: last.fetched, linked: last.linked },
+    extension_login: login,
   };
 }
 
@@ -298,7 +300,7 @@ function operatorTools({ data }) {
     },
     {
       name: 'zoho_sync_status', title: 'Zoho sync status', annotations: { ...READ, openWorldHint: true },
-      description: `Completed sessions whose note is not in Zoho, with the reason, plus the note delivery setting and the last group sync. The scheduled sync only retries the last ${AUTO_POST_DAYS} days; older ones need repost_zoho_note. With session_id, checks that one session in Zoho live: record found, has a note, approved, locked. No note text.`,
+      description: `Completed sessions whose note is not in Zoho, with the reason, plus the note delivery setting and the last group sync. The scheduled sync only retries the last ${AUTO_POST_DAYS} days; older ones need repost_zoho_note. With session_id, checks that one session in Zoho live: record found, has a note, approved, locked. extension_login says whether the eCW extension is signed in and when it last reported. No note text.`,
       inputSchema: { type: 'object', properties: { session_id: sessionId, days_back: { type: 'integer', minimum: 1, maximum: 730, description: 'Default 90' } } },
       run: zohoStatus,
     },
