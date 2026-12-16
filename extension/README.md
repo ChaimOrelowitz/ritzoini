@@ -68,8 +68,9 @@ Every 15 minutes, and when the browser starts:
 1. If no eCW tab is open, one is opened in the background. If one exists, it is reused.
 2. eCW is asked whether the session is still good. A page can look signed in long after
    eCW ended the session.
-3. If it isn't, the login page is loaded fresh, the username and password are filled in
-   and submitted.
+3. If it isn't, eCW's "Leave site?" warning is switched off in that tab, the login page is
+   loaded fresh in the same tab, and the username and password are filled in and submitted.
+   Anything typed but not saved in that tab is lost.
 4. Once signed in, the lock and send jobs run right away. (Sending still needs
    "automatically" ticked under **Ritzoini connection**.)
 
@@ -80,7 +81,10 @@ Every 15 minutes, and when the browser starts:
   the login is blocked, or shows an unfamiliar page after the password.
 - It starts again when you save the login or press **Try sign-in now**. The button
   doesn't wait for the 30 minutes, so don't press it repeatedly with a wrong password.
-- eCW's login page not loading at all isn't counted as an attempt.
+- eCW's login page not loading at all isn't counted as an attempt. `last_error` then says
+  which page the tab was on (address without its `?` part, and title).
+- If the page doesn't answer, for example because a "Leave site?" box is already open, the
+  tab is left as it is and `last_error` says so. Click **Leave** once; it carries on from there.
 
 ### One-time code
 
@@ -95,7 +99,7 @@ On every 15-minute check, and when a sign-in starts or ends, it sends
 
 ```json
 { "status": "logged_in", "last_login_attempt": "2026-12-15T10:00:00.000Z", "last_error": null,
-  "extension_version": "1.8.0", "auto_sign_in": true }
+  "extension_version": "1.8.1", "auto_sign_in": true }
 ```
 
 `status` is `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused` or

@@ -73,6 +73,21 @@ function fillAndPressInPage(host, fieldId, buttonId, value) {
   return true;
 }
 
+// Switch off eCW's "Leave site?" warning. MAIN world: the handlers are the page's own.
+function clearLeaveWarningInPage() {
+  window.onbeforeunload = null;
+  try { if (window.jQuery) window.jQuery(window).off("beforeunload"); } catch (e) { /* the steps below still cover it */ }
+  // Handlers added with addEventListener can't be listed or removed, so stop them from running...
+  window.addEventListener("beforeunload", (e) => e.stopImmediatePropagation(), true);
+  // ...and for one that still runs before ours, make asking for the warning do nothing.
+  const proto = window.BeforeUnloadEvent && window.BeforeUnloadEvent.prototype;
+  if (proto) {
+    Object.defineProperty(proto, "preventDefault", { configurable: true, value() {} });
+    Object.defineProperty(proto, "returnValue", { configurable: true, get: () => "", set() {} });
+  }
+  return true;
+}
+
 // ── tab helpers ────────────────────────────────────────────────────────────
 // null when the page can't be reached: mid-navigation, an error page, or frozen.
 async function inTab(tabId, func, args = [], world = "MAIN", ms = 10000) {
@@ -82,6 +97,25 @@ async function inTab(tabId, func, args = [], world = "MAIN", ms = 10000) {
     const res = await Promise.race([run, pause(ms)]);
     return res && res[0] ? res[0].result : null;
   } catch (e) { return null; }
+}
+
+// False if the page never answered, which is what an open "Leave site?" box looks like.
+// A page that can't be scripted at all (a browser error page) has no warning to clear, so that is fine.
+async function clearLeaveWarning(tabId, ms = 10000) {
+  const run = (allFrames) => chrome.scripting.executeScript({ target: { tabId, allFrames }, world: "MAIN", injectImmediately: true, func: clearLeaveWarningInPage })
+    .then(() => true, () => true);
+  if (!(await Promise.race([run(false), pause(ms)]))) return false;
+  await Promise.race([run(true), pause(3000)]);       // a frame inside the page can raise the warning too
+  return true;
+}
+
+// Where the tab is, for last_error. Without what follows "?" or "#", which can hold session or patient ids.
+async function whereIs(tabId) {
+  try {
+    const t = await chrome.tabs.get(tabId);
+    const url = t.url ? t.url.split(/[?#]/)[0].slice(0, 90) : "an address outside eCW";
+    return `Tab: ${url} "${(t.title || "no title").slice(0, 40)}"`;
+  } catch (e) { return "The tab was closed"; }
 }
 
 // The tab the lock and export jobs use, else any other tab on eCW.
@@ -174,12 +208,14 @@ async function report(change, auto) {
 // One attempt. Returns { ok } | { otp } | { stop, error } (don't try again) | { failed, error } | { notTried, error }.
 async function signIn(tab, login, auto) {
   // Always from a fresh login page: a token from one that sat open has expired, and eCW counts that as an error.
+  // eCW's "Leave site?" warning would stop that, so it is switched off first.
+  if (!(await clearLeaveWarning(tab.id))) return { notTried: true, error: `Page not responding, maybe a "Leave site?" box. Left as is. ${await whereIs(tab.id)}` };
   await chrome.tabs.update(tab.id, { url: LOGIN_URL });
   await pause(2000);
   let page = await waitPage(tab.id, (p) => p.loaded && !p.sent && p.kind !== "other", 45000);
   if (page && page.kind === "home") return { ok: true };
   if (page && page.kind === "otp") return { otp: true };
-  if (!page || page.kind !== "username") return { notTried: true, error: "eCW's login page didn't load" };
+  if (!page || page.kind !== "username") return { notTried: true, error: `eCW's login page didn't load. ${await whereIs(tab.id)}` };
   const refuse = (p) => (p.blocked ? { stop: true, error: p.err || "eCW says this login is blocked" } : p.captcha ? { stop: true, error: "eCW is asking for a captcha" } : null);
   if (refuse(page)) return refuse(page);
 
