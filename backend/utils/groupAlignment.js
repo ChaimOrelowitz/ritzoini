@@ -17,6 +17,12 @@
  * New sessions land on Zoho-cancelled dates as `cancelled` (the shape
  * reflectZohoCancellations would produce), otherwise as `scheduled`.
  *
+ * A group Ritzoini had already auto-closed is reopened when it gains a scheduled
+ * session: the note job only looks at active groups, so otherwise that session
+ * would sit at `scheduled` and never get a note. It closes itself again once the
+ * session completes. Groups someone ended by hand (they carry `group_ended`
+ * sessions) and archived groups stay closed and are reported for review.
+ *
  * Runs after reflectZohoCancellations in the sync sequence — cancellations never
  * change the session count, so the two passes don't interfere.
  */
@@ -117,20 +123,26 @@ async function alignGroupEndDates({ apply = false } = {}) {
     }
 
     const cancelled = rows.filter(r => r.status === 'cancelled').length;
+    const gainsScheduled = cancelled < rows.length;
+    const endedByHand = sess.some(s => s.status === 'group_ended');
+    const reopen = gainsScheduled && g.status === 'completed' && !endedByHand;
 
     if (apply) {
       const { error: insErr } = await supabase.from('sessions').insert(rows);
       if (insErr) { errors.push({ group: label, error: `session insert failed — ${insErr.message}` }); continue; }
       const { error: updErr } = await supabase.from('groups')
-        .update({ end_date: newEnd, total_sessions: target }).eq('id', g.id);
+        .update({ end_date: newEnd, total_sessions: target, ...(reopen ? { status: 'active' } : {}) }).eq('id', g.id);
       if (updErr) { errors.push({ group: label, error: `group update failed — ${updErr.message}` }); continue; }
     }
+
+    if (gainsScheduled && g.status !== 'active' && !reopen)
+      needsReview.push({ group: label, reason: `extended to ${newEnd} but the group is ${endedByHand ? 'ended' : g.status} — new sessions won't get notes unless it's reopened` });
 
     sessionsAdded += rows.length;
     cancelledAdded += cancelled;
     extended.push({
       group: label, group_id: g.id, group_status: g.status,
-      old_end: g.end_date, new_end: newEnd, zoho_end: z.end_date,
+      reopened: reopen, old_end: g.end_date, new_end: newEnd, zoho_end: z.end_date,
       old_total: g.total_sessions, new_total: target,
       added: rows.map(r => ({ date: r.session_date, status: r.status })),
     });
