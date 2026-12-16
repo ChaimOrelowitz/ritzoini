@@ -29,11 +29,12 @@ const S = require('../utils/pay2/service');
 const ECW = require('../utils/pay2/ecw');
 const { importBatch } = require('../utils/pay2/importer');
 const { operatorTools, importResult, MCP_USER } = require('../utils/mcpOperator');
+const { extensionLogin } = require('../utils/ecwHeartbeat');
 const { fetchSupervisionSchedule, fetchSupervisionSessions } = require('../utils/airtable');
 const { safeEqual, rateLimiter, requireHttps, noStore } = require('../utils/privateAccess');
 const { logActivity } = require('../utils/activityLog');
 
-const SERVER = { name: 'ritzoini', version: '1.1.0' };
+const SERVER = { name: 'ritzoini', version: '1.2.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 // ── auth ───────────────────────────────────────────────────────────────────
@@ -316,7 +317,7 @@ const TOOLS = [
   {
     name: 'lock_queue',
     title: 'What needs locking',
-    description: 'Everything stuck in the locking pipeline, with session ids. Sessions marked Ready to Lock in Ritzoini but not locked, and cancelled ones still marked Ready to Lock (fix with update_session): both at any age, and together they are the list the eCW extension tries to lock. Also, over the last days_back days (default 60), sessions eCW shows still need locking or check-in and mismatches between Ritzoini and eCW lock state.',
+    description: 'Everything stuck in the locking pipeline, with session ids. Sessions marked Ready to Lock in Ritzoini but not locked, and cancelled ones still marked Ready to Lock (fix with update_session): both at any age, and together they are the list the eCW extension tries to lock. Also, over the last days_back days (default 60), sessions eCW shows still need locking or check-in and mismatches between Ritzoini and eCW lock state. ecw_data.extension_login says whether the extension is signed in to eCW and when it last reported; if it is late or signed out, nothing is being locked.',
     annotations: READ,
     inputSchema: { type: 'object', properties: { days_back: { type: 'integer', minimum: 1, maximum: 400 } } },
     async run(a) {
@@ -330,7 +331,7 @@ const TOOLS = [
       const pick = (f, from = all) => from.filter(f).sort((x, y) => String(x.date).localeCompare(String(y.date)))
         .map(s => ({ session_id: s.ritzoini_session_id, session_status: s.ritzoini?.session_status || null, date: s.date, time: s.time, group: s.group, billing_name: s.billing_name, verdict: lockVerdict(s) }));
       return {
-        ecw_data: freshness(d.ecw),
+        ecw_data: { ...freshness(d.ecw), extension_login: await extensionLogin() },
         ready_to_lock_in_ritzoini_not_locked: pick(s => flagged(s) && !didNotHappen(s), merged),
         cancelled_but_still_ready_to_lock: pick(s => flagged(s) && didNotHappen(s), merged),
         ecw_needs_locking: pick(s => s.ecw?.status === 'to_lock'),

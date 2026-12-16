@@ -55,6 +55,37 @@ $("test").addEventListener("click", async () => {
   $("conn").textContent = r && r.ok ? "Connected ✓" : (r && r.error) || "Couldn't check.";
   $("conn").className = r && r.ok ? "" : "err";
 });
+
+// eCW sign-in. The saved password never comes back here, only whether there is one.
+const STATUS = { logged_in: "Signed in to eCW", signed_out: "Signed out of eCW", signing_in: "Signing in…", no_tab: "No eCW tab open",
+  otp_required: "Sign-in needed: eCW wants a one-time code. Sign in by hand in the eCW tab.",
+  locked_out_paused: "Stopped trying, so the eCW account isn't locked. Check the login, then save it again or press Try sign-in now." };
+const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function signinMsg(t, err) { $("signinMsg").textContent = t; $("signinMsg").className = err ? "err" : ""; }
+async function showSignin(fill) {
+  const s = await chrome.runtime.sendMessage({ type: "signinInfo" });
+  if (!s) return;
+  if (fill) {
+    $("ecwUser").value = s.username; $("ecwPass").value = ""; $("autoSignIn").checked = s.auto;
+    $("ecwPass").placeholder = s.hasPassword ? "••••• saved" : "";
+  }
+  const x = s.state, needed = ["otp_required", "locked_out_paused"].includes(x.status);
+  if (needed) $("signin").open = true;
+  signinMsg([STATUS[x.status] || "Not checked yet",
+    x.lastAttempt ? `Last attempt ${when(x.lastAttempt)}${x.lastResult ? `: ${x.lastResult}` : ""}` : "No sign-in attempts yet",
+    x.lastError && !String(x.lastResult).includes(x.lastError) && x.lastError,
+    s.beat && s.beat.error && `Couldn't report to Ritzoini: ${s.beat.error}`].filter(Boolean).join(" · "), needed);
+}
+showSignin(true);
+$("autoSignIn").addEventListener("change", () => chrome.storage.local.set({ autoSignIn: $("autoSignIn").checked }));
+$("ecwSave").addEventListener("click", async () => {
+  const r = await chrome.runtime.sendMessage({ type: "signinSave", username: $("ecwUser").value, password: $("ecwPass").value });
+  if (!r || r.error) return signinMsg((r && r.error) || "Couldn't save the login.", true);
+  await showSignin(true);
+  signinMsg(r.hasPassword ? "Saved. Press Try sign-in now to test it." : "Login removed.");
+});
+$("signinNow").addEventListener("click", async () => { signinMsg("Checking eCW…"); await chrome.runtime.sendMessage({ type: "signinNow" }); });
+
 function lockMsg(t, err) { $("lockMsg").textContent = t; $("lockMsg").className = err ? "err" : ""; }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function pickedIds() { return [...document.querySelectorAll(".lpick:checked")].map((b) => b.value); }
@@ -109,6 +140,7 @@ $("lockGo").addEventListener("click", async () => {
   lockMsg("Locking… you can close this; the result shows here when you reopen.");
 });
 chrome.storage.onChanged.addListener((c) => {
+  if (c.signin || c.lastBeat) showSignin();
   if (c.job) msg(c.job.newValue.text, c.job.newValue.err);
   if (c.lockJob) lockMsg(c.lockJob.newValue.text, c.lockJob.newValue.err);
 });

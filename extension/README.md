@@ -1,4 +1,4 @@
-# eCW Group Session Puller (Chrome extension)
+# eCW Group Session Puller (Chrome / Edge extension)
 
 Connects a logged-in eClinicalWorks (eCW) tab to Ritzoini. It does two jobs:
 
@@ -7,16 +7,18 @@ Connects a logged-in eClinicalWorks (eCW) tab to Ritzoini. It does two jobs:
 2. **Sends eCW data.** Exports group encounters (signed / locked / billed) and sends
    them to Ritzoini → Payments 2.0 → eCW check.
 
-It has no eCW login of its own: it works inside the eCW tab you are signed in to.
+It works inside the eCW tab you are signed in to. On a computer nobody sits at, it can
+also keep that tab open and signed in: see **Auto sign-in**. That is off until you turn
+it on.
 
 ## Install (load unpacked)
 
 1. Get this repo onto the computer (clone it, or download the ZIP and unzip it).
-2. Chrome → `chrome://extensions` → turn on **Developer mode** (top right).
+2. `chrome://extensions` (in Edge, `edge://extensions`) → turn on **Developer mode**.
 3. **Load unpacked** → pick this `extension` folder.
 4. Click the extension's icon → open **Ritzoini connection** → paste the key (below)
    → **Test connection**. It should say "Connected ✓".
-5. Open eCW in the same Chrome profile and log in.
+5. Open eCW in the same browser profile and log in, or set up **Auto sign-in**.
 
 To update: pull the latest repo, then press the reload arrow on the extension's card
 in `chrome://extensions`. If you load it from a *different* folder than before, Chrome
@@ -38,11 +40,76 @@ Never put the key in these files. This repo is public.
 `https://ritzoini.onrender.com`. Another address also has to be added to
 `host_permissions` in `manifest.json`.
 
+## Auto sign-in (unattended computer)
+
+### Setup
+
+1. Popup → **eCW sign-in** → type the username and password → **Save login**. The
+   password field then shows `••••• saved`; the password is never shown again.
+2. Tick **Auto sign-in**.
+3. Press **Try sign-in now** and check that the line below says "Signed in to eCW".
+4. On the computer: keep Windows signed in and stop it from sleeping, have Edge start
+   with Windows, and add `ecwcloud.com` to Edge → Settings → System and performance →
+   **Never put these sites to sleep**.
+
+Turn it on for one computer only. Leave it off on computers people use.
+
+To change the password, type the new one and save. To remove the login, clear the
+username, leave the password blank and save.
+
+The login is stored in this browser profile's extension storage, **unencrypted**, so
+anyone who can use that Windows account could read it. It is only ever typed into eCW's
+login page at `nysphis2sr72r38w2lapp.ecwcloud.com`: never logged, never sent to Ritzoini.
+
+### How it works
+
+Every 15 minutes, and when the browser starts:
+
+1. If no eCW tab is open, one is opened in the background. If one exists, it is reused.
+2. eCW is asked whether the session is still good. A page can look signed in long after
+   eCW ended the session.
+3. If it isn't, the login page is loaded fresh, the username and password are filled in
+   and submitted.
+4. Once signed in, the lock and send jobs run right away. (Sending still needs
+   "automatically" ticked under **Ritzoini connection**.)
+
+### Lockout rule
+
+- At most one automatic attempt every 30 minutes.
+- After 2 failures in a row it stops. It also stops at once if eCW shows a captcha, says
+  the login is blocked, or shows an unfamiliar page after the password.
+- It starts again when you save the login or press **Try sign-in now**. The button
+  doesn't wait for the 30 minutes, so don't press it repeatedly with a wrong password.
+- eCW's login page not loading at all isn't counted as an attempt.
+
+### One-time code
+
+If eCW asks for a code, it stops and doesn't retry. Sign in by hand in that tab; it
+notices and carries on. A red **SIGN** badge means a person is needed, for this or for a
+stop under the lockout rule.
+
+### Heartbeat
+
+On every 15-minute check, and when a sign-in starts or ends, it sends
+`POST /api/ecw-lock/heartbeat` with the `x-ecw-key` header:
+
+```json
+{ "status": "logged_in", "last_login_attempt": "2026-12-15T10:00:00.000Z", "last_error": null,
+  "extension_version": "1.8.0", "auto_sign_in": true }
+```
+
+`status` is `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused` or
+`no_tab`. Ritzoini keeps only the latest, and shows it in the MCP connector as
+`extension_login` (see `backend/docs/MCP_API.md`).
+
+It is sent whether or not auto sign-in is on. A computer with it on takes priority there,
+so a copy on someone's own computer doesn't hide that the unattended one went quiet.
+
 ## What runs, and when
 
 | When | What |
 |---|---|
-| eCW finishes loading, and every 15 min while Chrome is open | Locks every Ready to Lock session that matches exactly |
+| eCW finishes loading, and every 15 min while the browser is open | Locks every Ready to Lock session that matches exactly |
 | Same times | Re-reads the last 3 weeks and updates the badge (encounters not yet signed + billed) |
 | About once an hour (if "automatically" is ticked) | Sends those 3 weeks to Ritzoini |
 | **Pull** button | Exports the chosen date range, one month at a time, to Ritzoini and/or a CSV in Downloads |
@@ -72,7 +139,7 @@ eCW's patient id but no patient names or dates of birth. Sending the same rows t
 harmless. `missing_days` lists days eCW wouldn't load, so Ritzoini doesn't read them as
 deleted.
 
-All three endpoints need the `x-ecw-key` header: `401` means a wrong key, `503` means
+All four endpoints need the `x-ecw-key` header: `401` means a wrong key, `503` means
 `ECW_INGEST_KEY` isn't set on the server.
 
 ## Files
@@ -81,6 +148,7 @@ All three endpoints need the `x-ecw-key` header: `401` means a wrong key, `503` 
 |---|---|
 | `manifest.json` | Name, version, permissions |
 | `background.js` | Timers, settings, sending to Ritzoini |
+| `signin.js` | Auto sign-in and the heartbeat |
 | `lock.js` | Matching and locking |
 | `payroll.js` | The encounter export |
 | `pull.js` | Finds the eCW tab; older pull helpers |

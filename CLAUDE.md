@@ -144,7 +144,10 @@ tools report that age. **Full doc: `backend/docs/MCP_API.md`.**
 `extension/` — "eCW Group Session Puller", loaded unpacked in Chrome. Locks Ready to
 Lock sessions in eCW (`routes/ecwLock.js`) and sends encounter exports to Payments 2.0
 (`/api/payments2/ecw/ingest`). The key (`ECW_INGEST_KEY`) is typed into its popup,
-never into the files: this repo is public. See `extension/README.md`.
+never into the files: this repo is public. `signin.js` can keep eCW signed in on an
+unattended PC; its eCW login stays in that browser's storage and must never be logged or
+sent anywhere. Its heartbeat (`utils/ecwHeartbeat.js`) shows in the MCP connector as
+`extension_login`. See `extension/README.md`.
 
 ## Notes bot API
 `routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one

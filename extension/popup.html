@@ -53,6 +53,17 @@
     <div id="lockMsg" style="color:#5f6368;min-height:16px;white-space:pre-wrap;margin-top:6px"></div>
   </div>
 
+  <details id="signin">
+    <summary>eCW sign-in</summary>
+    <label>Username <input type="text" id="ecwUser" autocomplete="off"></label>
+    <label>Password <input type="password" id="ecwPass" autocomplete="new-password"></label>
+    <button class="plain" id="ecwSave">Save login</button>
+    <label class="check"><input type="checkbox" id="autoSignIn"> Auto sign-in (keeps eCW open and signed in)</label>
+    <button class="plain" id="signinNow">Try sign-in now</button>
+    <div id="signinMsg" style="font-size:12px;margin-top:4px;color:#5f6368"></div>
+    <small>The login stays in this browser on this computer. It is only ever typed into eCW.</small>
+  </details>
+
   <details id="settings">
     <summary>Ritzoini connection</summary>
     <label>Key <input type="password" id="appKey" placeholder="paste the key"></label>

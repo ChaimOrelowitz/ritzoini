@@ -63,8 +63,10 @@ stub('utils/zohoCrm', {
 });
 
 process.env.MCP_SECRET = SECRET;
+process.env.ECW_INGEST_KEY = 'k'.repeat(32);
 const express = require('express');
 const app = express(); app.use('/mcp', express.json({ limit: '30mb' }), require('../routes/mcp'));
+app.use('/api/ecw-lock', express.json(), require('../routes/ecwLock'));
 let srv, base;
 const rpc = async (method, params, secret = SECRET, bearer = false) => {
   const r = await fetch(`${base}/mcp${bearer ? '' : `/${secret}`}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${secret}` } : {}) },
@@ -224,4 +226,38 @@ test('lock_queue lists the cancelled-but-flagged session apart, with its id', as
   assert.ok(r, 'lock_queue answers');
   assert.deepEqual(r.cancelled_but_still_ready_to_lock.map(x => x.session_id), [uuid(2)]);
   assert.deepEqual(r.ready_to_lock_in_ritzoini_not_locked.map(x => x.session_id), [uuid(1)]);
+});
+
+const beat = async (body, key = process.env.ECW_INGEST_KEY) => (await fetch(`${base}/api/ecw-lock/heartbeat`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ecw-key': key }, body: JSON.stringify(body) })).status;
+const age = (key, ms) => { const r = db.app_settings.find(x => x.key === key), v = JSON.parse(r.value); v.at = new Date(Date.now() - ms).toISOString(); r.value = JSON.stringify(v); };
+
+test('heartbeat: needs the extension key and a known status, and stores only its own fields', async () => {
+  assert.equal(await beat({ status: 'logged_in' }, 'x'.repeat(32)), 401);
+  assert.equal(await beat({ status: 'fine' }), 400);
+  assert.equal(await beat({ status: 'signed_out', last_login_attempt: 'soon' }), 400);
+  assert.equal(db.app_settings, undefined);
+  assert.equal(await beat({ status: 'locked_out_paused', last_login_attempt: '2026-12-15T10:00:00Z', last_error: 'e'.repeat(500), extension_version: '1.8.0', auto_sign_in: true, username: 'someone', password: 'hunter2' }), 200);
+  assert.ok(!/someone|hunter2/.test(JSON.stringify(db)));
+  assert.equal(JSON.parse(db.app_settings[0].value).last_error.length, 200);
+});
+
+test('heartbeat shows in lock_queue and in both forms of zoho_sync_status', async () => {
+  assert.equal((await call('lock_queue')).ecw_data.extension_login.heartbeat_at, null);
+  await beat({ status: 'otp_required', last_login_attempt: '2026-12-15T10:00:00Z', last_error: 'eCW is asking for a one-time code', extension_version: '1.8.0', auto_sign_in: true });
+  for (const x of [(await call('lock_queue')).ecw_data.extension_login, (await call('zoho_sync_status')).extension_login, (await call('zoho_sync_status', { session_id: uuid(1) })).extension_login]) {
+    assert.deepEqual([x.status, x.last_error, x.last_login_attempt, x.extension_version, x.auto_sign_in, x.heartbeat_late, x.minutes_ago],
+      ['otp_required', 'eCW is asking for a one-time code', '2026-12-15T10:00:00.000Z', '1.8.0', true, false, 0]);
+    assert.ok(Date.parse(x.heartbeat_at));
+  }
+});
+
+test('a copy on another computer does not hide that the unattended PC went quiet', async () => {
+  await beat({ status: 'logged_in', auto_sign_in: true });
+  age('ecw_heartbeat_auto', 3 * 36e5);
+  await beat({ status: 'no_tab', auto_sign_in: false });
+  const x = (await call('lock_queue')).ecw_data.extension_login;
+  assert.deepEqual([x.status, x.minutes_ago, x.heartbeat_late], ['logged_in', 180, true]);
+  assert.match(x.note, /No heartbeat for 180 minutes/);
+  age('ecw_heartbeat_auto', 8 * 864e5);
+  assert.equal((await call('lock_queue')).ecw_data.extension_login.status, 'no_tab');
 });

@@ -1,4 +1,4 @@
-importScripts("pull.js", "payroll.js", "lock.js");
+importScripts("pull.js", "payroll.js", "lock.js", "signin.js");
 
 let running = false;
 const DEFAULT_APP = "https://ritzoini.onrender.com";
@@ -35,7 +35,7 @@ async function refresh() {
   try {
     const from = iso(new Date(Date.now() - 21 * 864e5));
     const res = await runSync(from, "");
-    if (res.error) { chrome.action.setBadgeText({ text: "" }); await chrome.storage.local.set({ last: { error: res.error, at: Date.now() } }); return; }
+    if (res.error) { if (!(await signInBadge())) chrome.action.setBadgeText({ text: "" }); await chrome.storage.local.set({ last: { error: res.error, at: Date.now() } }); return; }
     const notReady = res.rows.filter((r) => !/^(CANC|N\/S|R\/S)/.test(r.visit_status) && !(r.signed === "yes" && r.billed === "yes")).length;
     const prev = (await chrome.storage.local.get("lastSent")).lastSent || 0;
     const cfg = await settings();
@@ -138,12 +138,36 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.type === "lock") { runLock(msg.ids || [], msg.forced || {}); reply(true); }
   if (msg && msg.type === "lockPreview") { previewReady().then(reply, (e) => reply({ error: e.message })); return true; }
   if (msg && msg.type === "report") { buildReport(msg.from, msg.to); reply(true); }
+  if (msg && msg.type === "signinInfo") { signinInfo().then(reply); return true; }
+  if (msg && msg.type === "signinSave") { saveLogin(msg.username, msg.password).then(reply, () => reply({ error: "Couldn't save the login." })); return true; }
+  if (msg && msg.type === "signinNow") { cycle({ manual: true }); reply(true); }
   if (msg && msg.type === "test") { testConnection().then(reply); return true; }
 });
 
-chrome.runtime.onInstalled.addListener(() => chrome.alarms.create("refresh", { periodInMinutes: 15 }));
-chrome.runtime.onStartup.addListener(() => chrome.alarms.create("refresh", { periodInMinutes: 15 }));
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "refresh") { refresh(); runLock(); } });
+// Every 15 min: make sure eCW is signed in (signin.js), then lock and send as usual.
+async function cycle(opts) {
+  let r = {};
+  try {
+    r = await checkLogin(opts);
+    while (r.busy && opts && opts.manual) { await pause(1000); r = await checkLogin(opts); }      // the button waits its turn
+  } catch (e) { /* the jobs below still run and report for themselves */ }
+  if (r.busy) return;
+  if (r.signedIn) { await chrome.storage.local.set({ lastSent: 0 }); await pause(5000); }   // just signed in: send now, not at the next hourly turn
+  if (opts && opts.manual && !r.signedIn && r.status !== "logged_in") return;
+  await Promise.all([runLock(),
+    refresh().catch((e) => chrome.storage.local.set({ last: { error: "Couldn't read eCW: " + e.message, at: Date.now() } }))]);
+}
+
+function start() {
+  chrome.alarms.create("refresh", { periodInMinutes: 15 });
+  setTimeout(cycle, 10000);              // after the browser has restored its tabs, so no second eCW tab is opened
+}
+chrome.runtime.onInstalled.addListener(start);
+chrome.runtime.onStartup.addListener(start);
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "refresh") cycle(); });
 chrome.tabs.onUpdated.addListener((id, info, tab) => {
-  if (info.status === "complete" && /ecwcloud\.com\/mobiledoc\/jsp\/webemr/.test(tab.url || "")) { setTimeout(refresh, 8000); setTimeout(() => runLock(), 12000); }
+  if (info.status === "complete" && /ecwcloud\.com\/mobiledoc\/jsp\/webemr/.test(tab.url || "") && !/\/webemr\/login\//.test(tab.url)) {
+    setTimeout(() => checkLogin({ passive: true }).catch(() => {}), 5000);
+    setTimeout(refresh, 8000); setTimeout(() => runLock(), 12000);
+  }
 });
