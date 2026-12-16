@@ -845,7 +845,7 @@ async function getRoster() {
   const [zg, zi, rg, ri, zc] = await Promise.all([
     supabase.from('zoho_groups').select('*'),
     supabase.from('zoho_instructors').select('id, name, phone, ritzoini_instructor_id'),
-    supabase.from('groups').select('id, zoho_session_id').not('zoho_session_id', 'is', null),
+    supabase.from('groups').select('id, zoho_session_id, start_time').not('zoho_session_id', 'is', null),
     supabase.from('instructors').select('id, first_name, last_name, phone'),
     supabase.from('zoho_clients').select('age, stage, group_ids'),
   ]);
@@ -863,7 +863,7 @@ async function getRoster() {
   const zInstById = Object.fromEntries((zi.data || []).map(i => [i.id, i]));
   const rInstById = Object.fromEntries((ri.data || []).map(i => [i.id, i]));
   const ritzByZoho = {};
-  (rg.data || []).forEach(g => { if (g.zoho_session_id) ritzByZoho[g.zoho_session_id] = g.id; });
+  (rg.data || []).forEach(g => { if (g.zoho_session_id) ritzByZoho[g.zoho_session_id] = g; });
 
   const mine = (zg.data || []).filter(g => therapist && normalizeName(g.therapist_name) === therapist
                                           && !offRoster(g, hidden));
@@ -879,6 +879,8 @@ async function getRoster() {
     const ages = agesByGroup[g.id] || [];
     const ageMin = ages.length ? Math.min(...ages) : null;
     const ageMax = ages.length ? Math.max(...ages) : null;
+    const ritz = ritzByZoho[g.id] || null;
+    const ritzTime = ritz?.start_time ? ritz.start_time.slice(0, 5) : null;
     return {
       id: g.id,
       age_min:             ageMin,
@@ -892,7 +894,10 @@ async function getRoster() {
       session_code:        g.session_code,
       status:              g.status,
       start_date:          g.start_date,   // local wall-clock text (tz-safe)
-      start_time:          g.start_time,
+      // The linked Ritzoini group's time wins; Zoho's is the fallback, and is
+      // sent alongside so the page can show when the two disagree.
+      start_time:          ritzTime || g.start_time,
+      zoho_start_time:     g.start_time,
       end_date:            g.end_date,
       how_many_sessions:   g.how_many_sessions,
       instructor_name:       displayName,
@@ -903,8 +908,8 @@ async function getRoster() {
       // Flag a real instructor with no phone anywhere (prompts a manual link).
       phone_missing:       !phone && !isPlaceholder,
       cancelled_dates:     Array.isArray(g.cancelled_dates) ? g.cancelled_dates : [],
-      ritzoini_group_id:   ritzByZoho[g.id] || null,
-      on_ritzoini:         !!ritzByZoho[g.id],
+      ritzoini_group_id:   ritz?.id || null,
+      on_ritzoini:         !!ritz,
     };
   });
 }
