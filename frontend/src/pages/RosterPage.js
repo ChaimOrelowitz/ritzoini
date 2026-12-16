@@ -294,7 +294,13 @@ export default function RosterPage() {
               <tbody>
                 {byDay[day].map(g => (
                   <tr key={g.id} style={{ borderBottom: '1px solid var(--gray-100)' }}>
-                    <td style={{ ...td, whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--navy)' }}>{fmtTime(g.start_time) || '—'}</td>
+                    <td style={{ ...td, whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--navy)' }}>
+                      {fmtTime(g.start_time) || '—'}
+                      {g.on_ritzoini && g.zoho_start_time && g.zoho_start_time !== g.start_time && (
+                        <div title="Zoho's group start time is different from Ritzoini's"
+                             style={{ fontSize: '0.7rem', fontWeight: 500, color: '#b45309' }}>Zoho: {fmtTime(g.zoho_start_time)}</div>
+                      )}
+                    </td>
                     <td style={{ ...td, fontWeight: 600 }}>
                       {g.ritzoini_group_id ? (
                         <Link to={`/groups/${g.ritzoini_group_id}`} style={{ color: 'var(--navy)', textDecoration: 'none' }}>{g.group_name}</Link>
