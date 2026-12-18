@@ -19,6 +19,7 @@ const supabase = require('../db/supabase');
 const { patchSession } = require('./sessions');
 const { saveHeartbeat } = require('../utils/ecwHeartbeat');
 const { checkEcwLoginAlert } = require('../utils/ecwLoginAlert');
+const { workHours } = require('../utils/workHours');
 
 const EXTENSION_USER = { id: null, email: 'eCW extension', role: 'admin' };
 
@@ -40,6 +41,9 @@ router.post('/heartbeat', async (req, res) => {
     checkEcwLoginAlert();                  // a problem that starts or ends shows up now, not at the next 5-minute run
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
+
+// Office hours: the extension only signs in, locks and sends while working is true.
+router.get('/hours', (req, res) => res.json(workHours()));
 
 // Sessions marked Ready to Lock and not yet locked.
 router.get('/ready', async (req, res) => {

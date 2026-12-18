@@ -59,7 +59,8 @@ $("test").addEventListener("click", async () => {
 // eCW sign-in. The saved password never comes back here, only whether there is one.
 const STATUS = { logged_in: "Signed in to eCW", signed_out: "Signed out of eCW", signing_in: "Signing in…", no_tab: "No eCW tab open",
   otp_required: "Sign-in needed: eCW wants a one-time code. Sign in by hand in the eCW tab.",
-  locked_out_paused: "Stopped trying, so the eCW account isn't locked. Check the login, then save it again or press Try sign-in now." };
+  locked_out_paused: "Stopped trying, so the eCW account isn't locked. Check the login, then save it again or press Try sign-in now.",
+  off_hours: "Outside office hours: not signing in, locking or sending" };
 const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 function signinMsg(t, err) { $("signinMsg").textContent = t; $("signinMsg").className = err ? "err" : ""; }
 async function showSignin(fill) {
@@ -71,7 +72,8 @@ async function showSignin(fill) {
   }
   const x = s.state, needed = ["otp_required", "locked_out_paused"].includes(x.status);
   if (needed) $("signin").open = true;
-  signinMsg([STATUS[x.status] || "Not checked yet",
+  const back = x.status === "off_hours" && s.hours && s.hours.next_start && `back ${when(s.hours.next_start)}`;
+  signinMsg([STATUS[x.status] || "Not checked yet", back,
     x.lastAttempt ? `Last attempt ${when(x.lastAttempt)}${x.lastResult ? `: ${x.lastResult}` : ""}` : "No sign-in attempts yet",
     x.lastError && !String(x.lastResult).includes(x.lastError) && x.lastError,
     s.beat && s.beat.error && `Couldn't report to Ritzoini: ${s.beat.error}`].filter(Boolean).join(" · "), needed);

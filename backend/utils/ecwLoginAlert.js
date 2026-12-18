@@ -2,6 +2,9 @@
 // it went quiet, eCW wants a one-time code, auto sign-in stopped, or it has stayed signed
 // out. Off unless ECW_ALERT_EMAIL is set (comma-separated for several addresses).
 //
+// Only during office hours (utils/workHours.js): outside them nothing is sent, not even
+// "back to normal", and a problem that carries over into the morning counts from 7 AM.
+//
 // One email when a problem starts, a reminder every 24 hours while it lasts, and one when
 // it is fixed. Signed out is only reported after 45 minutes: after an eCW timeout the
 // extension signs back in at its next 15-minute check, and that is normal.
@@ -15,6 +18,7 @@
 const { Resend } = require('resend');
 const supabase = require('../db/supabase');
 const { latestAutoBeat, LATE_MINUTES } = require('./ecwHeartbeat');
+const { workHours } = require('./workHours');
 
 const STATE_KEY = 'ecw_login_alert';
 const MIN = 60e3;
@@ -98,6 +102,9 @@ async function checkEcwLoginAlert() {
   running = true;
   try {
     const now = Date.now();
+    const hours = workHours(new Date(now));
+    if (!hours.working) return;
+    const opened = Date.parse(hours.window_start);
     const beat = await latestAutoBeat();
     const problem = problemOf(beat, now);
     let state = await readState();
@@ -118,6 +125,10 @@ async function checkEcwLoginAlert() {
     if (state.problem !== problem) {
       // A problem emailed earlier that turned into another one is covered by the next email.
       state = { problem, since: new Date(problem === 'quiet' ? Date.parse(beat.at) : now).toISOString(), sent_at: null, last_sent_at: null };
+      await writeState(state);
+    }
+    if (Date.parse(state.since) < opened) {                    // left over from before today's hours
+      state = { ...state, since: new Date(opened).toISOString() };
       await writeState(state);
     }
 

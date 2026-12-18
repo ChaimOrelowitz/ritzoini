@@ -69,7 +69,7 @@ Whether the eCW extension is running and signed in to eCW. It is at
 | `heartbeat_at` | When the extension last reported; `null` if it never has |
 | `minutes_ago` | Age of that report. One is due every 15 minutes |
 | `heartbeat_late` | `true` after 40 minutes: the status is old, and the computer or browser may be off |
-| `status` | `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused`, `no_tab` |
+| `status` | `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused`, `no_tab`, `off_hours` (outside office hours, `backend/utils/workHours.js`) |
 | `last_error` | The last sign-in problem, or `null` |
 | `last_login_attempt` | When it last tried to sign in |
 | `extension_version`, `auto_sign_in` | The copy that reported, and whether it signs itself in |

@@ -61,9 +61,29 @@ The login is stored in this browser profile's extension storage, **unencrypted**
 anyone who can use that Windows account could read it. It is only ever typed into eCW's
 login page at `nysphis2sr72r38w2lapp.ecwcloud.com`: never logged, never sent to Ritzoini.
 
+### Office hours
+
+With auto sign-in on, it signs in, locks and sends only during office hours, New York time:
+
+| Day | Hours |
+|---|---|
+| Sunday to Thursday | 7:00 AM to 6:00 PM |
+| Friday, and the day before Yom Tov | 7:00 AM to 4:00 PM |
+| Shabbos and Yom Tov | Off |
+
+Yom Tov means the 13 days a year outside Israel: Rosh Hashana (2), Yom Kippur, Sukkot (2),
+Shemini Atzeret, Simchat Torah, Pesach (first 2 and last 2) and Shavuot (2). Chol hamoed,
+Purim and Chanukah are normal workdays. Ritzoini works out the hours
+(`backend/utils/workHours.js`, dates in `backend/utils/yomTov.js`, listed to 2036) and the
+extension asks at every check. If Ritzoini can't be reached it uses the last answer, then
+the weekly hours without Yom Tov.
+
+Outside the hours the heartbeat still goes every 15 minutes, with status `off_hours`.
+**Try sign-in now** works at any time. A copy without auto sign-in isn't limited.
+
 ### How it works
 
-Every 15 minutes, and when the browser starts:
+Every 15 minutes during office hours, and when the browser starts:
 
 1. If no eCW tab is open, one is opened in the background. If one exists, it is reused.
 2. eCW is asked whether the session is still good. A page can look signed in long after
@@ -72,19 +92,29 @@ Every 15 minutes, and when the browser starts:
    loaded fresh in the same tab, and the username and password are filled in and submitted.
    Anything typed but not saved in that tab is lost.
 4. Once signed in, the lock and send jobs run right away. (Sending still needs
-   "automatically" ticked under **Ritzoini connection**.)
+   "automatically" ticked under **Ritzoini connection**.) While signed out they don't run.
+
+Every minute, while signed in, it also looks at the eCW tab:
+
+- **eCW's timeout popups.** eCW ends every session 8 hours after sign-in, counted from the
+  next full hour ("Absolute Session Expiration"), and also after a long time with no
+  activity. It shows a popup with a countdown first. The extension sees the popup (eCW's own
+  `isAbsSessionExpiredPopupVisible` / `isSessionExpiredPopupVisible`), logs out
+  (`logout.jsp`) and signs in fresh, which starts a new 8-hour session.
+- **Logged out.** If the tab has dropped to the login page, it signs in straight away.
 
 ### Lockout rule
 
-- At most one automatic attempt every 30 minutes.
+- After a failed attempt, 30 minutes before the next one; after a good one, 5 minutes.
 - After 2 failures in a row it stops. It also stops at once if eCW shows a captcha, says
   the login is blocked, or shows an unfamiliar page after the password.
 - It starts again when you save the login or press **Try sign-in now**. The button
   doesn't wait for the 30 minutes, so don't press it repeatedly with a wrong password.
 - eCW's login page not loading at all isn't counted as an attempt. `last_error` then says
   which page the tab was on (address without its `?` part, and title).
-- If the page doesn't answer, for example because a "Leave site?" box is already open, the
-  tab is left as it is and `last_error` says so. Click **Leave** once; it carries on from there.
+- If the page doesn't answer (a dialog box such as "Leave site?" is open, or the page is
+  frozen), that check is skipped and `last_error` says so. If it still doesn't answer at the
+  next check, the tab is closed and it signs in from a new tab. Nothing is counted as a failure.
 
 ### One-time code
 
@@ -99,11 +129,11 @@ On every 15-minute check, and when a sign-in starts or ends, it sends
 
 ```json
 { "status": "logged_in", "last_login_attempt": "2026-12-15T10:00:00.000Z", "last_error": null,
-  "extension_version": "1.8.1", "auto_sign_in": true }
+  "extension_version": "1.8.2", "auto_sign_in": true }
 ```
 
-`status` is `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused` or
-`no_tab`. Ritzoini keeps only the latest, and shows it in the MCP connector as
+`status` is `logged_in`, `signed_out`, `signing_in`, `otp_required`, `locked_out_paused`,
+`no_tab` or `off_hours`. Ritzoini keeps only the latest, and shows it in the MCP connector as
 `extension_login` (see `backend/docs/MCP_API.md`).
 
 It is sent whether or not auto sign-in is on. A computer with it on takes priority there,
@@ -117,7 +147,10 @@ Ritzoini emails it when the computer with auto sign-in on needs a person:
 - no heartbeat for over 40 minutes (computer off or asleep, browser closed, no internet);
 - eCW wants a one-time code, or auto sign-in stopped under the lockout rule (right away);
 - still signed out after 45 minutes. The usual sign-out after eCW's 8-hour timeout is
-  fixed at the next 15-minute check, so that doesn't send anything.
+  fixed within a minute or two, so that doesn't send anything.
+
+Only during office hours (see above): nothing is sent at night, on Shabbos or Yom Tov, and
+a problem that carries over into the morning counts from 7 AM.
 
 One email when it starts, a reminder every 24 hours while it lasts, and one when it's
 fixed. It is checked every 5 minutes and on each heartbeat (`backend/utils/ecwLoginAlert.js`).

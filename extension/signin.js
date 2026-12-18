@@ -3,8 +3,15 @@
 // The login is kept in chrome.storage.local ("ecwLogin") on this machine only. It goes into eCW's
 // own login page and nowhere else: never logged, never in the heartbeat, never handed to the popup.
 //
-// Lockout rule: one attempt per 30 minutes, and after 2 failures in a row nothing more until the
-// login is saved again or "Try sign-in now" is pressed. A one-time code stops it at once.
+// Lockout rule: after a failed attempt, 30 minutes before the next (5 after a good one), and after
+// 2 failures in a row nothing more until the login is saved again or "Try sign-in now" is pressed.
+// A one-time code stops it at once.
+//
+// With auto sign-in on, it only works during office hours (workHours below), and:
+//   - eCW's timeout popups ("Absolute Session Expiration", the inactivity one) are seen within a
+//     minute: it logs out and signs in fresh, which starts a new 8-hour session;
+//   - a tab that stops answering twice in a row (an open dialog box, a frozen page) is closed and
+//     it signs in from a new tab. Nobody works on that computer, so nothing is lost.
 //
 // eCW's pages (checked against V12.0.3):
 //   newLogin.jsp            #doctorID + #nextStep
@@ -14,8 +21,11 @@
 
 const ECW_HOST = "nysphis2sr72r38w2lapp.ecwcloud.com";
 const LOGIN_URL = `https://${ECW_HOST}/mobiledoc/jsp/webemr/login/newLogin.jsp`;
-const RETRY_MS = 30 * 60e3;
+const LOGOUT_URL = `https://${ECW_HOST}/mobiledoc/jsp/webemr/logout.jsp?seamLessSSODisconnect=yes`;
+const RETRY_MS = 30 * 60e3;              // after a failed attempt
+const MIN_GAP_MS = 5 * 60e3;             // after a good one
 const MAX_FAILURES = 2;
+const STUCK_LIMIT = 2;                   // checks in a row with no answer before the tab is replaced
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── injected into the eCW tab (self-contained) ─────────────────────────────
@@ -30,6 +40,8 @@ function pageStateInPage() {
     err: ((el("err") || {}).textContent || "").replace(/\s+/g, " ").trim(),
     blocked: window.newLogin_bBlocked === true || window.newLoginStep_isUserSoftLockOut === true,
     captcha: (captcha !== "0" && captcha !== "") || window.newLogin_bCaptcha === true || window.newLogin_strCloudFlareTurnstileEnable === "yes",
+    // eCW's own flags for its "session expiring" popups (absolute 8-hour limit, inactivity).
+    expiring: window.isAbsSessionExpiredPopupVisible === true || window.isSessionExpiredPopupVisible === true,
   };
   if (/\/login\/OTPVerification/i.test(location.pathname)) out.kind = "otp";
   else if (el("passwordField") && el("Login")) {
@@ -120,7 +132,15 @@ async function whereIs(tabId) {
 
 // The tab the lock and export jobs use, else any other tab on eCW.
 async function anyEcwTab() {
-  return (await findEcwTab()) || (await chrome.tabs.query({ url: "https://*.ecwcloud.com/*" }))[0];
+  return (await findEcwTab()) || (await chrome.tabs.query({ url: "https://*.ecwcloud.com/*" })).filter((t) => !stuckTabs.has(t.id))[0];
+}
+
+// Close a tab that stopped answering and open a new one. If it won't close, it is skipped from now on.
+async function replaceTab(tab) {
+  stuckTabs.add(tab.id);
+  try { await chrome.tabs.remove(tab.id); } catch (e) { /* skipped instead */ }
+  await pause(3000);
+  return openEcwTab();
 }
 
 async function openEcwTab() {
@@ -145,6 +165,7 @@ async function lookAt(tab) {
   if (tab.discarded) await chrome.tabs.reload(tab.id);
   const page = await waitPage(tab.id, (p) => p.loaded && p.kind !== "other", 20000);
   if (!page || page.kind !== "home") return page || { kind: "unreachable" };
+  if (page.expiring) return { kind: "expiring" };
   let alive = await inTab(tab.id, sessionAliveInPage, [], "MAIN", 25000);
   if (alive === "expired") { await pause(3000); alive = await inTab(tab.id, sessionAliveInPage, [], "MAIN", 25000); }
   if (alive === "expired") return { kind: "expired" };
@@ -152,7 +173,7 @@ async function lookAt(tab) {
 }
 
 // ── state, badge, heartbeat ────────────────────────────────────────────────
-const NO_STATE = { status: null, lastAttempt: null, lastError: null, lastResult: null, failures: 0, paused: false, otp: false, pending: false };
+const NO_STATE = { status: null, lastAttempt: null, lastError: null, lastResult: null, failures: 0, paused: false, otp: false, pending: false, stuck: 0 };
 async function signinState() { return { ...NO_STATE, ...(await chrome.storage.local.get("signin")).signin }; }
 async function signinSettings() {
   const s = await chrome.storage.local.get(["ecwLogin", "autoSignIn"]);
@@ -205,11 +226,18 @@ async function report(change, auto) {
 }
 
 // ── signing in ─────────────────────────────────────────────────────────────
-// One attempt. Returns { ok } | { otp } | { stop, error } (don't try again) | { failed, error } | { notTried, error }.
-async function signIn(tab, login, auto) {
+// One attempt. Returns { ok } | { otp } | { stop, error } (don't try again) | { failed, error } | { notTried, error, stuck? }.
+// logoutFirst: the session is still alive but about to end (eCW's popup), so end it first; otherwise
+// the login page could send the tab straight back to the same dying session.
+async function signIn(tab, login, auto, { logoutFirst = false } = {}) {
   // Always from a fresh login page: a token from one that sat open has expired, and eCW counts that as an error.
   // eCW's "Leave site?" warning would stop that, so it is switched off first.
-  if (!(await clearLeaveWarning(tab.id))) return { notTried: true, error: `Page not responding, maybe a "Leave site?" box. Left as is. ${await whereIs(tab.id)}` };
+  if (!(await clearLeaveWarning(tab.id))) return { notTried: true, stuck: true, error: `Page not responding, maybe a dialog box is open. ${await whereIs(tab.id)}` };
+  if (logoutFirst) {
+    await chrome.tabs.update(tab.id, { url: LOGOUT_URL });
+    await pause(2000);
+    await waitPage(tab.id, (p) => p.loaded && ["username", "login_other"].includes(p.kind), 30000);    // goes on either way
+  }
   await chrome.tabs.update(tab.id, { url: LOGIN_URL });
   await pause(2000);
   let page = await waitPage(tab.id, (p) => p.loaded && !p.sent && p.kind !== "other", 45000);
@@ -275,7 +303,7 @@ async function checkLogin({ manual = false, passive = false } = {}) {
     }
     if (cfg.auto) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
 
-    const page = await lookAt(tab);
+    let page = await lookAt(tab);
     if (page.kind === "home") {
       const out = await signedIn({ lastResult: unfinished ? "Signed in" : st.lastResult, lastError: page.unsure ? "Looks signed in, but eCW didn't answer" : null });
       return { ...out, signedIn: unfinished };
@@ -289,18 +317,65 @@ async function checkLogin({ manual = false, passive = false } = {}) {
     if (!manual && st.paused) return finish({ status: "locked_out_paused" });
     if (!cfg.login) return finish({ status: "signed_out", lastError: cfg.auto || manual ? "No eCW login is saved" : null });
     if (!manual && !cfg.auto) return finish({ status: "signed_out" });
-    if (!manual && st.lastAttempt && Date.now() - st.lastAttempt < RETRY_MS) return finish({ status: "signed_out" });
+    if (!manual && st.lastAttempt && Date.now() - st.lastAttempt < (st.failures ? RETRY_MS : MIN_GAP_MS)) return finish({ status: "signed_out" });
 
     await chrome.storage.local.set({ signin: { ...st, pending: false } });
-    const r = await signIn(tab, cfg.login, cfg.auto);
+    let r = await signIn(tab, cfg.login, cfg.auto, { logoutFirst: page.kind === "expiring" });
+    let note = page.kind === "expiring" ? "eCW's timeout popup: signed in again" : "Signed in";
+    if (r.stuck && cfg.auto && st.stuck + 1 >= STUCK_LIMIT) {
+      tab = await replaceTab(tab);
+      r = await signIn(tab, cfg.login, cfg.auto);
+      note = "Closed a tab that stopped responding and signed in from a new one";
+    }
     st = { ...st, lastAttempt: (await signinState()).lastAttempt };
-    if (r.ok) return { ...(await signedIn({ lastResult: "Signed in" })), signedIn: true };
+    if (r.ok) return { ...(await signedIn({ lastResult: note })), signedIn: true };
     if (r.otp) return finish(OTP);
     const error = safeError(r.error, cfg.login);
-    if (r.notTried) return finish({ status: "signed_out", lastError: error, lastResult: error });
+    if (r.notTried) return finish({ status: "signed_out", lastError: error, lastResult: error, stuck: r.stuck ? st.stuck + 1 : 0 });
     const failures = st.failures + 1, paused = !!r.stop || failures >= MAX_FAILURES;
     return finish({ status: paused ? "locked_out_paused" : "signed_out", failures, paused, lastError: error, lastResult: "Failed: " + error });
   } finally { checking = false; }
+}
+
+// ── office hours ───────────────────────────────────────────────────────────
+// From Ritzoini (backend/utils/workHours.js), which knows Yom Tov. If Ritzoini can't be reached: its last
+// answer while that still holds, else Sunday–Thursday 7–6, Friday 7–4 New York time (no Yom Tov).
+async function workHours() {
+  const cfg = await settings();
+  if (cfg.appKey) {
+    try {
+      const r = await fetch(cfg.appUrl + "/api/ecw-lock/hours", { headers: { "x-ecw-key": cfg.appKey }, signal: AbortSignal.timeout(15000) });
+      if (r.ok) { const h = await r.json(); await chrome.storage.local.set({ hours: h }); return h; }
+    } catch (e) { /* fall back below */ }
+  }
+  const { hours } = await chrome.storage.local.get("hours");
+  const until = hours && Date.parse(hours.working ? hours.window_end : hours.next_start);
+  if (until && Date.now() < until) return hours;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const mins = Number(p.hour) * 60 + Number(p.minute), end = p.weekday === "Sat" ? 0 : p.weekday === "Fri" ? 16 * 60 : 18 * 60;
+  return { working: mins >= 7 * 60 && mins < end, reason: "local", next_start: null };
+}
+
+// Automatic work (sign-in, lock, send) is allowed now? Always, on a copy without auto sign-in.
+async function autoAllowed() {
+  return !(await signinSettings()).auto || (await workHours()).working;
+}
+
+// Outside office hours: only report. A stop that needs a person stays visible.
+async function offHours() {
+  const st = await signinState(), cfg = await signinSettings();
+  await report(["otp_required", "locked_out_paused"].includes(st.status) ? {} : { status: "off_hours", pending: false }, cfg.auto);
+}
+
+// Every minute on the auto sign-in computer while signed in: has eCW's timeout popup appeared, or has
+// the tab dropped to the login page? Then check now instead of at the next 15-minute turn.
+async function needsCheckNow() {
+  const cfg = await signinSettings(), st = await signinState();
+  if (!cfg.auto || st.status !== "logged_in") return false;
+  const tab = await anyEcwTab();
+  const p = tab && (await inTab(tab.id, pageStateInPage, [], "MAIN", 5000));
+  return !!p && (p.expiring || ["username", "password", "login_other"].includes(p.kind));
 }
 
 // Popup: save the login. A blank password keeps the saved one; both blank removes the login.
@@ -323,6 +398,6 @@ async function saveLogin(username, password) {
 // Popup: everything it shows. The password itself is never included.
 async function signinInfo() {
   const cfg = await signinSettings(), st = await signinState();
-  const { lastBeat } = await chrome.storage.local.get("lastBeat");
-  return { username: cfg.username, hasPassword: cfg.hasPassword, auto: cfg.auto, state: st, beat: lastBeat || null };
+  const { lastBeat, hours } = await chrome.storage.local.get(["lastBeat", "hours"]);
+  return { username: cfg.username, hasPassword: cfg.hasPassword, auto: cfg.auto, state: st, beat: lastBeat || null, hours: hours || null };
 }

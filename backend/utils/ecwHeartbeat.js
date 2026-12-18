@@ -8,7 +8,7 @@
 const supabase = require('../db/supabase');
 
 const KEYS = { auto: 'ecw_heartbeat_auto', other: 'ecw_heartbeat_other' };
-const STATUSES = ['logged_in', 'signed_out', 'signing_in', 'otp_required', 'locked_out_paused', 'no_tab'];
+const STATUSES = ['logged_in', 'signed_out', 'signing_in', 'otp_required', 'locked_out_paused', 'no_tab', 'off_hours'];
 const LATE_MINUTES = 40;                 // two beats missed
 const RETIRED_MS = 7 * 864e5;            // after a week of silence the PC no longer hides another copy
 const MEANING = {
@@ -18,6 +18,7 @@ const MEANING = {
   otp_required: 'eCW wants a one-time code. Someone has to sign in by hand on that computer.',
   locked_out_paused: 'Automatic sign-in stopped, to avoid locking the eCW account. Someone has to check the login in the extension and save it again or press Try sign-in now.',
   no_tab: 'No eCW tab is open.',
+  off_hours: 'Outside office hours (utils/workHours.js), so the extension isn\'t signing in, locking or sending.',
 };
 
 const text = (v, max) => (v == null || v === '' ? null : String(v).slice(0, max));

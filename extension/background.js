@@ -145,7 +145,10 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
 });
 
 // Every 15 min: make sure eCW is signed in (signin.js), then lock and send as usual.
+// With auto sign-in on, only during office hours; "Try sign-in now" works any time.
 async function cycle(opts) {
+  const manual = !!(opts && opts.manual);
+  if (!manual && !(await autoAllowed().catch(() => true))) return offHours().catch(() => {});
   let r = {};
   try {
     r = await checkLogin(opts);
@@ -153,21 +156,25 @@ async function cycle(opts) {
   } catch (e) { /* the jobs below still run and report for themselves */ }
   if (r.busy) return;
   if (r.signedIn) { await chrome.storage.local.set({ lastSent: 0 }); await pause(5000); }   // just signed in: send now, not at the next hourly turn
-  if (opts && opts.manual && !r.signedIn && r.status !== "logged_in") return;
+  if (!r.signedIn && r.status !== "logged_in") return;          // signed out: asking eCW for data would only get refusals
   await Promise.all([runLock(),
     refresh().catch((e) => chrome.storage.local.set({ last: { error: "Couldn't read eCW: " + e.message, at: Date.now() } }))]);
 }
 
 function start() {
   chrome.alarms.create("refresh", { periodInMinutes: 15 });
+  chrome.alarms.create("watch", { periodInMinutes: 1 });
   setTimeout(cycle, 10000);              // after the browser has restored its tabs, so no second eCW tab is opened
 }
 chrome.runtime.onInstalled.addListener(start);
 chrome.runtime.onStartup.addListener(start);
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "refresh") cycle(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "refresh") cycle();
+  if (a.name === "watch") needsCheckNow().then((now) => now && cycle(), () => {});
+});
 chrome.tabs.onUpdated.addListener((id, info, tab) => {
   if (info.status === "complete" && /ecwcloud\.com\/mobiledoc\/jsp\/webemr/.test(tab.url || "") && !/\/webemr\/login\//.test(tab.url)) {
     setTimeout(() => checkLogin({ passive: true }).catch(() => {}), 5000);
-    setTimeout(refresh, 8000); setTimeout(() => runLock(), 12000);
+    autoAllowed().then((ok) => { if (ok) { setTimeout(refresh, 8000); setTimeout(() => runLock(), 12000); } }, () => {});
   }
 });

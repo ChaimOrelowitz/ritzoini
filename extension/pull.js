@@ -111,9 +111,11 @@ function groupsToCsv(sessions) {
     .join("\r\n");
 }
 
+// Tabs that stopped answering and couldn't be closed (signin.js): never used again.
+const stuckTabs = new Set();
 async function findEcwTab() {
   const tabs = await chrome.tabs.query({ url: "https://*.ecwcloud.com/mobiledoc/*" });
-  return tabs[0];
+  return tabs.filter((t) => !stuckTabs.has(t.id))[0];
 }
 
 async function runPull(fromDate, toDate) {

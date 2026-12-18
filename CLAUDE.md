@@ -158,7 +158,10 @@ never into the files: this repo is public. `signin.js` can keep eCW signed in on
 unattended PC; its eCW login stays in that browser's storage and must never be logged or
 sent anywhere. Its heartbeat (`utils/ecwHeartbeat.js`) shows in the MCP connector as
 `extension_login`, and `utils/ecwLoginAlert.js` emails `ECW_ALERT_EMAIL` when the
-unattended PC goes quiet or needs a person. See `extension/README.md`.
+unattended PC goes quiet or needs a person. With auto sign-in on it only works during office
+hours (`utils/workHours.js`: Sun–Thu 7–6, Fri and erev Yom Tov 7–4, off Shabbos and Yom Tov;
+dates in `utils/yomTov.js`, listed to 2036), and the alert follows the same hours. See
+`extension/README.md`.
 
 ## Notes bot API
 `routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one

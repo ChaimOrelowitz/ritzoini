@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "eCW Group Session Puller",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "Pulls your eClinicalWorks group-session encounters to Ritzoini, locks in eCW the sessions Ritzoini has marked Ready to Lock, and can keep eCW signed in.",
   "permissions": [
     "scripting",
