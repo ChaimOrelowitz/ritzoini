@@ -18,6 +18,7 @@ const router = express.Router();
 const supabase = require('../db/supabase');
 const { patchSession } = require('./sessions');
 const { saveHeartbeat } = require('../utils/ecwHeartbeat');
+const { checkEcwLoginAlert } = require('../utils/ecwLoginAlert');
 
 const EXTENSION_USER = { id: null, email: 'eCW extension', role: 'admin' };
 
@@ -36,6 +37,7 @@ router.post('/heartbeat', async (req, res) => {
     const { error } = await saveHeartbeat(req.body || {});
     if (error) return res.status(400).json({ error });
     res.json({ ok: true });
+    checkEcwLoginAlert();                  // a problem that starts or ends shows up now, not at the next 5-minute run
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

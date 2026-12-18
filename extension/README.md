@@ -109,6 +109,19 @@ On every 15-minute check, and when a sign-in starts or ends, it sends
 It is sent whether or not auto sign-in is on. A computer with it on takes priority there,
 so a copy on someone's own computer doesn't hide that the unattended one went quiet.
 
+### Email alerts
+
+If `ECW_ALERT_EMAIL` is set on the server (comma-separated for several addresses),
+Ritzoini emails it when the computer with auto sign-in on needs a person:
+
+- no heartbeat for over 40 minutes (computer off or asleep, browser closed, no internet);
+- eCW wants a one-time code, or auto sign-in stopped under the lockout rule (right away);
+- still signed out after 45 minutes. The usual sign-out after eCW's 8-hour timeout is
+  fixed at the next 15-minute check, so that doesn't send anything.
+
+One email when it starts, a reminder every 24 hours while it lasts, and one when it's
+fixed. It is checked every 5 minutes and on each heartbeat (`backend/utils/ecwLoginAlert.js`).
+
 ## What runs, and when
 
 | When | What |

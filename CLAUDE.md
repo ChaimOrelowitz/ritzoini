@@ -147,7 +147,8 @@ Lock sessions in eCW (`routes/ecwLock.js`) and sends encounter exports to Paymen
 never into the files: this repo is public. `signin.js` can keep eCW signed in on an
 unattended PC; its eCW login stays in that browser's storage and must never be logged or
 sent anywhere. Its heartbeat (`utils/ecwHeartbeat.js`) shows in the MCP connector as
-`extension_login`. See `extension/README.md`.
+`extension_login`, and `utils/ecwLoginAlert.js` emails `ECW_ALERT_EMAIL` when the
+unattended PC goes quiet or needs a person. See `extension/README.md`.
 
 ## Notes bot API
 `routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one

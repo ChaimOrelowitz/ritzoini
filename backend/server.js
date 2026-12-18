@@ -268,5 +268,7 @@ app.listen(PORT, async () => {
   require('./utils/crmKeepAlive').startCrmKeepAlive();
   // Hourly Zoho group sync, including auto-creating new groups.
   startZohoGroupSchedule();
+  // Emails ECW_ALERT_EMAIL when the eCW extension's unattended PC needs a person.
+  require('./utils/ecwLoginAlert').startEcwLoginAlerts();
   console.log(`Ritzoini API running on port ${PORT} (email_enabled: ${getEmailEnabled()}, soap_note_delivery: ${getDeliveryMode()})`);
 });

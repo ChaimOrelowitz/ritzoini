@@ -37,6 +37,13 @@ async function saveHeartbeat(body) {
   return {};
 }
 
+// The unattended PC's latest report (auto sign-in on), or null. For the email alert.
+async function latestAutoBeat() {
+  const { data, error } = await supabase.from('app_settings').select('value').eq('key', KEYS.auto).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? JSON.parse(data.value) : null;
+}
+
 // For the MCP tools. Never throws: a problem here must not hide the tool's own answer.
 async function extensionLogin() {
   const none = note => ({ heartbeat_at: null, status: null, last_error: null, note });
@@ -57,4 +64,4 @@ async function extensionLogin() {
   } catch (err) { return none(`Could not read the heartbeat: ${err.message}`); }
 }
 
-module.exports = { saveHeartbeat, extensionLogin };
+module.exports = { saveHeartbeat, extensionLogin, latestAutoBeat, LATE_MINUTES };
