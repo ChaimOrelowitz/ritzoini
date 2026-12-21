@@ -68,6 +68,43 @@ function TherapistChart({ counts, failed, filter }) {
 const th = { padding: '8px 12px', textAlign: 'left', fontWeight: 600, color: 'var(--gray-500)', fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap' };
 // The last Zoho sync's report (button or hourly), saved by the backend after
 // every run. Lines appear only for things that happened; errors are red.
+// Session times step (backend utils/zohoSchedule): what it changed, or would
+// change while it's in preview, and what it left for a person to look at.
+function ScheduleReport({ s }) {
+  const [open, setOpen] = useState(false);
+  if (!s) return null;
+  const preview = s.mode !== 'apply';
+  const n = (s.sessionChangeCount ?? s.sessionChanges?.length ?? 0) + (s.groupChanges?.length || 0);
+  const nReview = s.reviewCount ?? s.review?.length ?? 0;
+  const head = preview
+    ? `Session times (preview, nothing changed): would change ${n}, ${nReview} to review`
+    : `Session times: changed ${n}, ${nReview} to review`;
+  const row = { padding: '1px 0 1px 14px', color: 'var(--gray-700)' };
+  return (
+    <div style={{ marginTop: 4 }}>
+      <button onClick={() => setOpen(o => !o)} style={{ ...linkBtn, color: preview ? '#b45309' : 'var(--gray-700)', textDecoration: 'none', fontSize: '0.82rem' }}>
+        {open ? '▾' : '▸'} {head}
+      </button>
+      {open && (
+        <div style={{ marginTop: 4 }}>
+          {(s.groupChanges || []).map((c, i) => (
+            <div key={'g' + i} style={row}>{c.group}: group time {fmtTime(c.old)} → {fmtTime(c.new)}</div>
+          ))}
+          {(s.sessionChanges || []).map((c, i) => (
+            <div key={'s' + i} style={row}>{c.group}, {fmtDate(c.date)}: {fmtTime(c.old)} → {fmtTime(c.new)} <span style={{ color: 'var(--gray-500)' }}>({c.why})</span></div>
+          ))}
+          {s.sessionChangeCount > (s.sessionChanges || []).length && <div style={row}>…and {s.sessionChangeCount - s.sessionChanges.length} more</div>}
+          {!!nReview && <div style={{ fontWeight: 600, color: 'var(--navy)', marginTop: 6 }}>Needs review</div>}
+          {(s.review || []).map((c, i) => (
+            <div key={'r' + i} style={row}>{c.group}{c.date ? `, ${fmtDate(c.date)}` : ''}: {c.reason}</div>
+          ))}
+          {s.reviewCount > (s.review || []).length && <div style={row}>…and {s.reviewCount - s.review.length} more</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SOURCE_LABEL = { manual: 'Sync button', hourly: 'hourly automatic sync', scheduler: 'scheduled sync' };
 function SyncReport({ r }) {
   if (!r) return null;
@@ -92,6 +129,7 @@ function SyncReport({ r }) {
         <span style={{ fontWeight: 400, color: 'var(--gray-600)' }}> · {when} · {SOURCE_LABEL[r.source] || r.source}{who}</span>
       </div>
       {lines.map((l, i) => <div key={i} style={{ color: 'var(--gray-700)', padding: '1px 0' }}>{l}</div>)}
+      {r.ok && <ScheduleReport s={r.schedule} />}
       {errs.map((e, i) => <div key={'e' + i} style={{ color: '#b91c1c', padding: '1px 0' }}>⚠ {e}</div>)}
     </div>
   );

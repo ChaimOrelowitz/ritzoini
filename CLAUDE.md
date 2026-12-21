@@ -31,6 +31,16 @@ locked sessions against **pay periods** for **payments**. `bulkImport.js` /
 structured group/schedule data. "Peer Supervision" (`/ps`) is routed but
 unbuilt (`ComingSoonPage` stub).
 
+**Zoho sync** (`utils/zohoGroupPipeline.js`, hourly + the Roster's Sync button):
+pulls groups, auto-adds new ones, reflects cancellations, extends end dates, then
+sets session times (`utils/zohoSchedule.js`): upcoming sessions follow their own
+Zoho date's time (the Zoho group time is only the fallback), past unlocked ones
+follow the single eCW visit held that day; locked/paid and hand-changed sessions
+are never touched, and name/instructor/day/shortening differences are only listed.
+That step is a **preview** (report only) unless `app_settings.zoho_schedule_sync`
+is `apply`. The Roster shows the linked Ritzoini group's time, with Zoho's beside it
+when they differ.
+
 Key files: `routes/{groups,sessions,instructors,payPeriods,payments,bulkImport,billing}.js`,
 pages `DashboardPage`, `GroupDetailPage`, `CalendarPage`, `SessionsPage`,
 `PaymentsPage`, `InstructorsPage`.
