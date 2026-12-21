@@ -8,9 +8,14 @@
 //   3. reflect Zoho cancellations onto sessions — after step 2, so a group
 //      created this run gets its cancelled dates straight away
 //   4. extend groups Zoho says run longer than Ritzoini has sessions for
+//   5. session times from Zoho (upcoming) and eCW (past) — utils/zohoSchedule;
+//      a preview unless app_settings.zoho_schedule_sync is 'apply'
 // Steps 2–4 are best-effort: a failure is reported, the rest still runs.
 
-const { syncZohoGroups } = require('./zohoCrm');
+const { syncZohoGroups, listOccurrenceTimes } = require('./zohoCrm');
+const { syncSessionTimes } = require('./zohoSchedule');
+const { todayET } = require('./caseloadSync');
+const { logActivity } = require('./activityLog');
 const { autoCreateZohoGroups, autoCreateEnabled } = require('./zohoAutoGroups');
 const { alignGroupEndDates } = require('./groupAlignment');
 
@@ -32,6 +37,8 @@ async function saveSyncReport({ source, by, result, error }) {
   if (r.cancellations?.error) stepErrors.push(`Cancellations: ${r.cancellations.error}`);
   if (r.alignment?.error)     stepErrors.push(`End dates: ${r.alignment.error}`);
   for (const e of r.alignment?.errors || []) stepErrors.push(`End dates ${e.group}: ${e.error}`);
+  if (r.schedule?.error)      stepErrors.push(`Session times: ${r.schedule.error}`);
+  for (const e of r.schedule?.errors || []) stepErrors.push(`Session times ${e}`);
   const report = {
     at: new Date().toISOString(), source, by: by || null,
     ok: !error, error: error || null,
@@ -43,6 +50,7 @@ async function saveSyncReport({ source, by, result, error }) {
     extended: (r.alignment?.extended || []).map(x => ({ group: x.group, old_end: x.old_end, new_end: x.new_end, added: x.added?.length || 0 })),
     instructorsLinked: r.instructors?.linked ?? 0,
     instructorsCreated: r.instructors?.created ?? 0,
+    schedule: r.schedule && !r.schedule.error ? (({ errors, ...rest }) => rest)(r.schedule) : null,
     stepErrors,
   };
   try {
@@ -78,6 +86,8 @@ async function runSteps() {
   catch (e) { console.error('[zoho] reflect-cancellations failed:', e.message); result.cancellations = { error: e.message }; }
   try { result.alignment = await alignGroupEndDates({ apply: true }); }
   catch (e) { console.error('[zoho] end-date alignment failed:', e.message); result.alignment = { error: e.message }; }
+  try { result.schedule = await syncSessionTimes({ occurrences: await listOccurrenceTimes(), today: todayET(), logActivity }); }
+  catch (e) { console.error('[zoho] session times failed:', e.message); result.schedule = { error: e.message }; }
   return result;
 }
 

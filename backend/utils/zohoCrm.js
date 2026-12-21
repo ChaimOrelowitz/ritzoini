@@ -604,6 +604,13 @@ async function listZohoSessions() {
     `Instructor,Therapist,Start_Date_and_Time,End_Date_and_Time,How_many_Sessions`);
 }
 
+// Every occurrence's date and own start time, for utils/zohoSchedule. Kept
+// apart from listCancelledDatesByGroup so a problem here can't touch cancellations.
+async function listOccurrenceTimes() {
+  const occ = await listAll(OCC_MODULE, `Session,${DATE_FIELD},Start_Time,Status,${STATUS_FIELD}`);
+  return occ.map(r => ({ Session: r.Session, Session_Date: r[DATE_FIELD], Start_Time: r.Start_Time, Status: r.Status, ECW: r[STATUS_FIELD] }));
+}
+
 // Cancelled occurrence dates, grouped by parent Session id — for the Roster.
 async function listCancelledDatesByGroup() {
   const occ = await listAll(OCC_MODULE, `Session,${DATE_FIELD},Status,${STATUS_FIELD}`);
@@ -914,4 +921,4 @@ async function getRoster() {
   });
 }
 
-module.exports = { postSoapNoteToZoho, zohoSessionState, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster, getTherapistCounts };
+module.exports = { listOccurrenceTimes, postSoapNoteToZoho, zohoSessionState, zohoConfigured, findOccurrence, getAccessToken, zohoDiagnostic, zohoWriteTest, exchangeGrantCode, loadZohoRefreshToken, getOccurrenceRaw, syncZohoGroups, setOccurrenceLock, syncZohoLockStatus, zohoLockBackfill, getRoster, getTherapistCounts };
