@@ -995,7 +995,8 @@ router.post('/caseload/sync', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/ps/caseload/cron — the daily poll (cron-secret protected)
+// POST /api/ps/caseload/cron — caseload poll for an external scheduler
+// (cron-secret protected). The web service already runs it hourly on its own timer.
 router.post('/caseload/cron', async (req, res) => {
   const secret   = process.env.CRON_SECRET;
   const provided = req.headers['x-cron-secret'] || req.query.secret;

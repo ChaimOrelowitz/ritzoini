@@ -1,4 +1,4 @@
-// Daily caseload poll.
+// Hourly caseload poll (also the "Sync from Airtable" button).
 //
 // Compares the supervisor's live Airtable caseload against the OPEN rows in
 // ps_caseload_periods -- those open rows are the "previous list", so no
@@ -117,4 +117,34 @@ async function logFailure(supervisorId, err) {
   });
 }
 
-module.exports = { syncCaseload, logFailure, todayET };
+const HOUR = 60 * 60 * 1000;
+let running = false;
+
+async function scheduledRun() {
+  if (running) return;                      // a slow run must not stack up
+  running = true;
+  try {
+    const r = await syncCaseload();
+    console.log(`[airtable hourly] ${r.peers_seen} peers, ${r.entered.length} joined, ${r.departed.length} left`);
+  } catch (e) {
+    console.error('[airtable hourly] caseload sync failed:', e.message);
+    await logFailure(undefined, e).catch(() => {});   // shown on the Peers page
+  } finally {
+    running = false;
+  }
+}
+
+// Hourly, inside the web service — same pattern as utils/zohoGroupPipeline.js.
+// AIRTABLE_SYNC_HOURLY=off disables it (e.g. locally). The timer doesn't run
+// while the service is asleep; /api/ps/caseload/cron remains for an external
+// scheduler if that ever matters.
+function startCaseloadSchedule() {
+  if (String(process.env.AIRTABLE_SYNC_HOURLY || '').toLowerCase() === 'off') return;
+  // A local server without the Airtable settings would otherwise log a false
+  // failure to the shared database every hour.
+  if (!process.env.AIRTABLE_API_KEY || !process.env.AIRTABLE_SUPERVISOR_RECORD_ID) return;
+  setInterval(scheduledRun, HOUR).unref();
+  console.log('[airtable hourly] caseload sync scheduled every 60 min');
+}
+
+module.exports = { syncCaseload, logFailure, todayET, startCaseloadSchedule };
