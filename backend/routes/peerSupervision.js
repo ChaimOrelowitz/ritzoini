@@ -20,6 +20,7 @@ function requireCrmEnabled(req, res, next) {
   next();
 }
 const { syncCaseload, logFailure } = require('../utils/caseloadSync');
+const { getReport, saveLink } = require('../utils/peerNoteTimeliness');
 const { fetchSupervisionSchedule, fetchSupervisionSessions } = require('../utils/airtable');
 
 // ── Co-Sign ───────────────────────────────────────────────────────────────────
@@ -976,6 +977,30 @@ router.get('/supervision', requireAuth, async (req, res) => {
       fetchSupervisionSessions(sup, { limit: 100 }),
     ]);
     res.json({ schedule, sessions });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/ps/late-notes — sessions on my peers' InSync calendars with no note yet,
+// and which peers' calendars can't be checked. Names clients, so co-sign access only.
+// ?fresh=1 skips the 10-minute cache.
+router.get('/late-notes', requireAuth, requireCoSign, async (req, res) => {
+  try {
+    if (!SUPERVISOR()) return res.status(400).json({ error: 'No supervisor configured' });
+    res.json(await getReport(SUPERVISOR(), { fresh: req.query.fresh === '1' }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/ps/late-notes/link — confirm whose calendar it is; body { peer_airtable_id, calendar_id }
+router.post('/late-notes/link', requireAuth, requireCoSign, async (req, res) => {
+  try {
+    const { peer_airtable_id, calendar_id } = req.body || {};
+    if (!peer_airtable_id) return res.status(400).json({ error: 'peer_airtable_id required' });
+    await saveLink(peer_airtable_id, calendar_id || null);
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

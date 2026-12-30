@@ -139,6 +139,16 @@ Three things that bite:
   `app_settings`) — not the old simulated/SMTP path `services/email.js`
   describes (that file is dead code, nothing requires it).
 
+## Late peer notes
+Peer Management → **Late Notes** (`utils/peerNoteTimeliness.js`, `GET /api/ps/late-notes`):
+sessions on the caseload's InSync calendars with no note 24/48/72 hours after they end,
+last 30 days, Shabbos and Yom Tov not counted. Live and read-only with the PS Settings InSync
+login; no table, 10-minute memory cache. Only the calendar's **day** view carries encounter
+ids. Some peers write notes outside the appointment, so empty sessions are also matched to
+`ps_notes`. A calendar you can't see looks identical to an empty one, so every caseload peer
+must be tied to a visible calendar or is shown as not checked; only an identical name links by
+itself, the rest are confirmed by a person (`app_settings.ps_calendar_links`).
+
 ## MCP connector (operator API)
 `routes/mcp.js`, mounted at `/mcp/<MCP_SECRET>` (or a Bearer header) — a stateless
 MCP (Streamable HTTP, plain JSON) server so ChatGPT or any API client can read

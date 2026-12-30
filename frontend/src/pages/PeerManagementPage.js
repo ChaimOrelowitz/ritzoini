@@ -51,6 +51,7 @@ export default function PeerManagementPage() {
   const { profile } = useAuth();
   const payrollOnly = profile?.ps_payroll_only === true;
   const isAdmin     = profile?.role === 'admin';
+  const canLate     = !payrollOnly && (isAdmin || profile?.ps_cosign === true);
   const [tab,        setTab]        = useState('peers');
   const [caseload,   setCaseload]   = useState([]);
   const [history,    setHistory]    = useState([]);
@@ -58,6 +59,7 @@ export default function PeerManagementPage() {
   const [periods,    setPeriods]    = useState([]);
   const [runs,       setRuns]       = useState([]);
   const [supervision,setSupervision]= useState({ schedule: [], sessions: [] });
+  const [late,       setLate]       = useState({ data: null, error: null, busy: false });
   const [loading,    setLoading]    = useState(true);
   const [syncing,    setSyncing]    = useState(false);
 
@@ -88,6 +90,16 @@ export default function PeerManagementPage() {
   }, [payrollOnly, isAdmin]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Reads InSync live, so it loads on its own and never holds up the page.
+  const loadLate = useCallback(async (fresh = false) => {
+    setLate(l => ({ ...l, busy: true, error: null }));
+    try {
+      const data = await api.get(`/ps/late-notes${fresh ? '?fresh=1' : ''}`);
+      setLate({ data, error: null, busy: false });
+    } catch (ex) { setLate({ data: null, error: ex.message, busy: false }); }
+  }, []);
+  useEffect(() => { if (canLate) loadLate(); }, [canLate, loadLate]);
   useEffect(() => { if (payrollOnly) setTab('payroll'); }, [payrollOnly]);
 
   async function syncNow() {
@@ -99,11 +111,14 @@ export default function PeerManagementPage() {
       if (r.departed?.length) bits.push(`${r.departed.length} left: ${r.departed.map(p => p.name).join(', ')}`);
       alert(bits.length ? bits.join('\n') : `No changes. ${r.peers_seen} peers on caseload.`);
       await load();
+      if (canLate) loadLate(true);
     } catch (ex) { alert(ex.message); }
     finally { setSyncing(false); }
   }
 
   const lastRun = runs[0];
+  const lateCount = late.data ? late.data.sessions.filter(s => ['24', '48', '72'].includes(s.bucket)).length : null;
+  const unchecked = late.data ? late.data.peers.filter(p => p.state !== 'linked') : [];
 
   if (loading) return <div style={{ padding: 32, color: 'var(--gray-400)' }}>Loading…</div>;
 
@@ -111,6 +126,7 @@ export default function PeerManagementPage() {
     ['payroll',  `Payroll Report (${periods.length})`],
   ] : [
     ['peers',    `Peers (${caseload.length})`],
+    ...(canLate ? [['late', `Late Notes${lateCount === null ? '' : ` (${lateCount})`}`]] : []),
     ['dates',    `Start / End Dates (${history.length})`],
     // Payroll is owner-only (the API refuses everyone else too).
     ...(isAdmin ? [['payroll', `Payroll Report (${periods.length})`]] : []),
@@ -140,6 +156,14 @@ export default function PeerManagementPage() {
         </p>
       )}
 
+      {unchecked.length > 0 && tab !== 'late' && (
+        <Callout bg="#fef9c3" fg="#854d0e">
+          <strong>{unchecked.length} {unchecked.length === 1 ? 'peer’s calendar isn’t' : 'peers’ calendars aren’t'} being checked for late notes:</strong>{' '}
+          {unchecked.map(p => p.peer_name).join('; ')}.{' '}
+          <button onClick={() => setTab('late')} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit' }}>See what to do</button>
+        </Callout>
+      )}
+
       {!payrollOnly && <ThisWeekCard schedule={supervision.schedule} sessions={supervision.sessions} peers={caseload} />}
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 18, marginTop: payrollOnly ? 18 : 0, borderBottom: '1px solid var(--gray-200)' }}>
@@ -155,6 +179,7 @@ export default function PeerManagementPage() {
       </div>
 
       {tab === 'peers'    && <PeersTab rows={caseload} />}
+      {tab === 'late'     && <LateNotesTab late={late} reload={loadLate} />}
       {tab === 'dates'    && <DatesTab history={history} knownPeers={knownPeers} reload={load} />}
       {tab === 'payroll'  && <PayrollTab periods={periods} reload={load} readOnly={payrollOnly} />}
       {tab === 'sessions' && <SessionsTab schedule={supervision.schedule} sessions={supervision.sessions} />}
@@ -353,6 +378,152 @@ function PeersTab({ rows }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+// ── Late notes ────────────────────────────────────────────────────
+// Sessions on the peers' InSync calendars that ended with no note submitted.
+
+const LATE_GROUPS = [
+  ['72',     'Over 72 hours — overdue', '#fee2e2', '#991b1b'],
+  ['48',     '48–72 hours',             '#ffedd5', '#9a3412'],
+  ['24',     '24–48 hours',             '#fef9c3', '#854d0e'],
+  ['recent', 'Under 24 hours',          '#f3f4f6', '#374151'],
+];
+const clock = m => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m >= 720 ? 'PM' : 'AM'}`;
+const plainDate = iso => fmtLong(iso).replace(/, \d{4}$/, '');
+
+function LateNotesTab({ late, reload }) {
+  const { data, error, busy } = late;
+  const [peer, setPeer] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function link(peerId, calendarId) {
+    setSaving(true);
+    try {
+      await api.post('/ps/late-notes/link', { peer_airtable_id: peerId, calendar_id: calendarId });
+      await reload();
+    } catch (ex) { alert(ex.message); }
+    finally { setSaving(false); }
+  }
+
+  if (!data) {
+    return error
+      ? <Callout bg="#fee2e2" fg="#991b1b">Couldn’t check InSync, so late notes are unknown right now: {error}{' '}
+          <button className="btn btn-sm" onClick={() => reload(true)}>Try again</button></Callout>
+      : <Empty>Reading your peers’ InSync calendars…</Empty>;
+  }
+
+  const unchecked = data.peers.filter(p => p.state !== 'linked');
+  const names = [...new Set(data.sessions.map(s => s.peer_name))].sort();
+  const rows = data.sessions.filter(s => !peer || s.peer_name === peer);
+  const sentBack = rows.filter(s => s.state === 'sent_back');
+  const otherTime = rows.filter(s => s.state === 'other_time');
+
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+        <select className="form-input" style={{ width: 210 }} value={peer} onChange={e => setPeer(e.target.value)} aria-label="Filter by peer">
+          <option value="">All peers</option>
+          {names.map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <button className="btn btn-sm" onClick={() => reload(true)} disabled={busy}>{busy ? 'Checking InSync…' : 'Check InSync now'}</button>
+        <span style={{ fontSize: '0.76rem', color: 'var(--gray-400)' }}>
+          Checked {new Date(data.checked_at).toLocaleString()} · sessions since {plainDate(data.since)}
+        </span>
+      </div>
+      <p style={{ margin: '0 0 14px', fontSize: '0.78rem', color: 'var(--gray-400)' }}>
+        Hours run from the end of the session until the peer submits the note. Shabbos and Yom Tov don’t count.
+      </p>
+
+      {unchecked.length > 0 && (
+        <div style={{ ...panel, display: 'block', background: '#fffbeb' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#854d0e', marginBottom: 8 }}>
+            Not being checked ({unchecked.length})
+          </div>
+          {unchecked.map(p => <UncheckedPeer key={p.peer_airtable_id} p={p} calendars={data.unlinked_calendars} busy={saving || busy} link={link} />)}
+        </div>
+      )}
+
+      {LATE_GROUPS.map(([key, title, bg, fg]) => {
+        const list = rows.filter(s => s.bucket === key);
+        return <LateGroup key={key} title={title} bg={bg} fg={fg} list={list} />;
+      })}
+      {otherTime.length > 0 && (
+        <LateGroup title="Check these: a note exists for that client that day, but at a different time" bg="#e0f2fe" fg="#075985" list={otherTime} />
+      )}
+      {sentBack.length > 0 && (
+        <LateGroup title="Sent back by you, waiting for the peer’s correction" bg="#eef2ff" fg="#3730a3" list={sentBack} sentBack />
+      )}
+    </>
+  );
+}
+
+function UncheckedPeer({ p, calendars, busy, link }) {
+  const [pick, setPick] = useState('');
+  return (
+    <div style={{ borderTop: '1px solid #fde68a', padding: '8px 0', fontSize: '0.82rem', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <strong style={{ color: 'var(--navy)', minWidth: 150 }}>{p.peer_name}</strong>
+      {p.state === 'confirm' && (
+        <>
+          <span style={{ flex: '1 1 260px' }}>
+            Is this the same person as the InSync calendar below?
+            {p.other_provider && <strong style={{ color: '#991b1b' }}> Careful: InSync also has “{p.other_provider}”, whose calendar you can’t see.</strong>}
+          </span>
+          {p.suggestions.map(c => (
+            <button key={c.id} className="btn btn-gold btn-sm" disabled={busy} onClick={() => link(p.peer_airtable_id, c.id)}>Yes, {c.name}</button>
+          ))}
+        </>
+      )}
+      {p.state === 'not_visible' && (
+        <>
+          <span style={{ flex: '1 1 260px' }}>
+            {p.lost_access ? 'You no longer have access to this calendar.' : 'You can’t see this calendar in InSync.'}{' '}
+            Ask for access to {p.insync_name ? `“${p.insync_name}”` : 'their schedule'}, then press Check InSync now.
+          </span>
+          <select className="form-input" style={{ width: 200 }} value={pick} onChange={e => setPick(e.target.value)} aria-label={`Calendar for ${p.peer_name}`}>
+            <option value="">Under another name?</option>
+            {calendars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {pick && <button className="btn btn-gold btn-sm" disabled={busy} onClick={() => link(p.peer_airtable_id, pick)}>Link</button>}
+        </>
+      )}
+      {p.state === 'unread' && (
+        <span>InSync didn’t show this calendar for {p.unread_days.length} day{p.unread_days.length === 1 ? '' : 's'} ({p.unread_days.slice(0, 5).map(plainDate).join(', ')}{p.unread_days.length > 5 ? '…' : ''}). Late notes on those days may be missing below.</span>
+      )}
+    </div>
+  );
+}
+
+function LateGroup({ title, bg, fg, list, sentBack }) {
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ background: bg, color: fg, fontWeight: 700, fontSize: '0.84rem', padding: '7px 12px', borderRadius: 6 }}>
+        {title} ({list.length})
+      </div>
+      {list.length > 0 && (
+        <table style={tbl}>
+          <thead><tr style={hrow}>
+            <th style={th}>Peer</th><th style={th}>Client</th><th style={th}>Session</th>
+            <th style={th}>Note</th><th style={{ ...th, textAlign: 'right' }}>{sentBack ? 'Sent back' : 'Hours'}</th>
+          </tr></thead>
+          <tbody>
+            {list.map(s => (
+              <tr key={s.visit_id} style={trow} title={s.type}>
+                <td style={{ ...td, fontWeight: 600, color: 'var(--navy)' }}>{s.peer_name}</td>
+                <td style={td}>{s.client}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{plainDate(s.date)}, {clock(s.start_minutes)}</td>
+                <td style={td}>{s.state === 'not_started' ? 'Not started' : s.state === 'open' ? 'Started, not submitted'
+                  : s.state === 'other_time' ? `Note at ${s.note_start_minutes === null ? 'an unknown time' : clock(s.note_start_minutes)}` : 'Needs correction'}</td>
+                <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {sentBack ? (s.sent_back_at ? new Date(s.sent_back_at).toLocaleDateString() : '—') : s.hours}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 
