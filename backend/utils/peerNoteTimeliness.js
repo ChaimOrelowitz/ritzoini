@@ -25,7 +25,8 @@ const { login, post } = require('./insync');
 const { mdy, parseClosedBy, getProviderDirectory } = require('./insyncPortal');
 const { matchName, normalizeName } = require('./portalMatch');
 const { easternToUtc } = require('./easternTime');
-const { offReason, nyDate } = require('./workHours');
+const { nyDate } = require('./workHours');
+const { isBusinessDay } = require('./publicHolidays');
 
 const LOOKBACK_DAYS = 30;
 const CACHE_MS = 10 * 60 * 1000;
@@ -39,12 +40,13 @@ function addDays(iso, n) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-// Hours from `start` to `end`, leaving out Shabbos and Yom Tov (New York days).
-// Thursday 5 PM → Sunday 5 PM is 48, not 72.
+// Hours from `start` to `end`, counting business days only: Monday–Friday,
+// no federal holidays (New York days). Friday 5 PM → Monday 5 PM is 24. The Jewish
+// calendar does not apply: this is the agency's 72-hour rule, not office hours.
 function businessHours(start, end) {
   let ms = 0;
   for (let day = nyDate(start); day <= nyDate(end); day = addDays(day, 1)) {
-    if (offReason(day)) continue;
+    if (!isBusinessDay(day)) continue;
     const from = Math.max(start.getTime(), easternToUtc(day, '00:00').getTime());
     const to = Math.min(end.getTime(), easternToUtc(addDays(day, 1), '00:00').getTime());
     if (to > from) ms += to - from;

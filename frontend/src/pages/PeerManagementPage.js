@@ -433,7 +433,7 @@ function LateNotesTab({ late, reload }) {
         </span>
       </div>
       <p style={{ margin: '0 0 14px', fontSize: '0.78rem', color: 'var(--gray-400)' }}>
-        Hours run from the end of the session until the peer submits the note. Shabbos and Yom Tov don’t count.
+        Hours run from the end of the session until the peer submits the note. Only business days count: no Saturdays, Sundays or federal holidays.
       </p>
 
       {unchecked.length > 0 && (

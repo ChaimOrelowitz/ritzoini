@@ -5,14 +5,24 @@ process.env.SUPABASE_SERVICE_KEY ||= 'test';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { businessHours, bucketOf, missingState, linkCalendars, matchLooseNotes } = require('../utils/peerNoteTimeliness');
+const { isBusinessDay, federalHolidays } = require('../utils/publicHolidays');
 const { easternToUtc: at } = require('../utils/easternTime');
 
-test('Shabbos and Yom Tov do not count', () => {
+test('only business days count', () => {
   assert.equal(businessHours(at('2026-12-14', '17:00'), at('2026-12-15', '17:00')), 24);
-  assert.equal(businessHours(at('2026-12-17', '17:00'), at('2026-12-20', '17:00')), 48);   // Thu → Sun
-  assert.equal(businessHours(at('2026-12-19', '10:00'), at('2026-12-20', '01:00')), 1);    // held on Shabbos
-  assert.equal(businessHours(at('2027-04-21', '12:00'), at('2027-04-25', '12:00')), 24);   // two days Yom Tov + Shabbos
-  assert.equal(businessHours(at('2026-10-29', '12:00'), at('2026-11-02', '12:00')), 73);   // extra hour, clocks change
+  assert.equal(businessHours(at('2026-12-18', '17:00'), at('2026-12-21', '17:00')), 24);   // Fri → Mon
+  assert.equal(businessHours(at('2026-12-20', '10:00'), at('2026-12-21', '01:00')), 1);    // held on Sunday
+  assert.equal(businessHours(at('2026-12-24', '12:00'), at('2026-12-28', '12:00')), 24);   // Christmas + weekend
+  assert.equal(businessHours(at('2027-04-21', '12:00'), at('2027-04-23', '12:00')), 48);   // Pesach counts
+  assert.equal(businessHours(at('2026-10-30', '12:00'), at('2026-11-02', '12:00')), 24);   // clocks change on the weekend
+});
+
+test('federal holidays, including observed days', () => {
+  assert.deepEqual([...federalHolidays(2026)].sort(), ['2026-01-01', '2026-01-19', '2026-02-16', '2026-05-25', '2026-06-19',
+    '2026-07-03', '2026-09-07', '2026-10-12', '2026-11-11', '2026-11-26', '2026-12-25', '2027-01-01']);
+  assert.equal(isBusinessDay('2027-12-31'), false);   // New Year's 2028 is a Saturday
+  assert.equal(isBusinessDay('2027-07-05'), false);   // July 4 is a Sunday
+  assert.equal(isBusinessDay('2026-12-24'), true);
 });
 
 test('buckets start exactly on the hour', () => {

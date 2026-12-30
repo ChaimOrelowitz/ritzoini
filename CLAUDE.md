@@ -142,7 +142,8 @@ Three things that bite:
 ## Late peer notes
 Peer Management → **Late Notes** (`utils/peerNoteTimeliness.js`, `GET /api/ps/late-notes`):
 sessions on the caseload's InSync calendars with no note 24/48/72 hours after they end,
-last 30 days, Shabbos and Yom Tov not counted. Live and read-only with the PS Settings InSync
+last 30 days, counting business days only (Mon–Fri minus federal holidays,
+`utils/publicHolidays.js`; the Jewish calendar does not apply here). Live and read-only with the PS Settings InSync
 login; no table, 10-minute memory cache. Only the calendar's **day** view carries encounter
 ids. Some peers write notes outside the appointment, so empty sessions are also matched to
 `ps_notes`. A calendar you can't see looks identical to an empty one, so every caseload peer
