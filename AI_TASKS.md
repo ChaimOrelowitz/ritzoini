@@ -6,6 +6,32 @@ Tickets for planned work. Move to "Done" when complete.
 
 ## Open
 
+### Peer supervision overhaul
+
+Long-running. One branch per step, never mixed with other requests; newest request comes first.
+Ask before every merge to `main`, with computer and phone screenshots. Never hand-merge
+`frontend/build/`: merge the source, then rebuild.
+
+| Step | Status | Branch |
+|---|---|---|
+| 1. Three sections, three colors | Built, waiting for approval to merge | `peers-overhaul-1-sections` |
+| 2. Restyle the Peers pages | Not started | |
+| 3. Numbers page (`/ps/numbers`) | Not started | |
+| 4. Caseload (`/ps/caseload`), peer notes only | Not started | |
+| 5. Therapy notes (test with one client first) | Not started | |
+| 6. Second company | On hold until asked for | |
+
+**Next:** approval of Step 1, then Step 2 from the latest `main`.
+
+**Open question:** Late Notes counts business *hours*; the owner wants whole business *days*, due by
+the end of the 3rd business day after the session. Separate request on its own branch, not part of a step.
+
+**Test baseline (2026-12-30, before Step 1):** every backend test file passes except
+`dscContacts` (81 passed, 4 failed, old). `portalPoc` needs `portal_POC/sample_notes.json`,
+which is not in the repo.
+
+---
+
 ### OO-004 — Redesign OO Clients main screen as roster + setup health dashboard
 
 **Status:** In progress

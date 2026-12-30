@@ -18,10 +18,12 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Stay "loading" until the profile is in: the route guards read the role from
+    // it, and deciding early sent a refreshed admin or co-sign page to the home page.
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
-      setLoading(false);
+      try { if (session?.user) await fetchProfile(session.user.id); }
+      finally { setLoading(false); }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {

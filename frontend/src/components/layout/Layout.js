@@ -1,40 +1,88 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { SECTIONS, sectionForPath, rememberSection, rememberedSection } from './sections';
+import NavIcon from './NavIcon';
 
-// `dormant` sections are out of use: hidden from the switcher, but their
-// pages, routes and data are left intact for reference. Flip the flag to
-// bring one back.
-const SECTIONS = [
-  { key: 'ritzoini',   label: 'Ritzoini' },
-  { key: 'one-on-one', label: 'One-On-One', dormant: true },
-  { key: 'peer-sup',   label: 'Peer Management' },
-  { key: 'portal',     label: 'Portal POC', dormant: true },
-];
+// Each section's sidebar: groups of [address, icon, label, options].
+// Options: `end` matches that address only, `admin` / `coSign` limit who sees it.
+// Hiding a link is a courtesy; the routes and the server enforce access.
+const NAV = {
+  ritzoini: [
+    ['Work', [
+      ['/',            'groups',      'Groups', { end: true }],
+      ['/sessions',    'sessions',    'Sessions'],
+      ['/calendar',    'calendar',    'Calendar'],
+    ]],
+    ['People', [
+      ['/instructors', 'instructors', 'Instructors'],
+      ['/roster',      'list',        'Roster',       { admin: true }],
+      ['/supervisors', 'person',      'Users',        { admin: true }],
+    ]],
+    ['Money', [
+      ['/payments',    'money',       'Payments',     { admin: true }],
+      ['/payments2',   'money',       'Payments 2.0', { admin: true }],
+      ['/ecw-check',   'sessions',    'eCW Check',    { admin: true }],
+    ]],
+    ['System', [
+      ['/zoho-sync',   'link',        'Zoho Sync',    { admin: true }],
+      ['/activity',    'clock',       'Activity Log', { admin: true }],
+    ]],
+  ],
+  'one-on-one': [
+    ['Work', [
+      ['/oo/clients',          'person',   'Clients'],
+      ['/oo/call-list',        'phone',    'Calls'],
+      ['/oo/calls',            'sessions', 'Sessions'],
+      ['/oo/transcripts',      'note',     'Transcripts'],
+      ['/oo/referral-sources', 'link',     'Sources / EHR'],
+      ['/oo/peer-notes',       'list',     'Peer Notes'],
+      ['/calendar',            'calendar', 'Calendar'],
+      ['/oo/payments',         'money',    'Payments', { admin: true }],
+    ]],
+  ],
+  'peer-sup': [
+    ['Work', [
+      ['/ps/cosign', 'pen',      'Co-Sign Review', { coSign: true }],
+      ['/ps',        'person',   'Peer Management', { end: true }],
+      ['/calendar',  'calendar', 'Calendar'],
+    ]],
+  ],
+  'second-co': [],
+  portal: [
+    ['Work', [['/portalPOC', 'inbox', 'Portal POC', { end: true }]]],
+  ],
+};
 
-function getInitialSection() {
-  const saved = localStorage.getItem('app_section');
-  // A section remembered from before it went dormant falls back to Ritzoini.
-  const live = SECTIONS.find(s => s.key === saved && !s.dormant);
-  return live ? live.key : 'ritzoini';
-}
+// Restricted accounts get one link and no section switcher.
+const PAYROLL_ONLY_NAV = [[null, [['/ps', 'money', 'Payroll Report', { end: true }]]]];
+const PORTAL_ONLY_NAV  = [[null, [['/portalPOC', 'inbox', 'Portal POC', { end: true }]]]];
 
 export default function Layout() {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [section, setSection] = useState(getInitialSection);
+
+  // A shared page (Calendar) keeps the section you came from. This tab's own
+  // history wins; storage only seeds it, so another tab can't recolor this one.
+  const cameFrom = useRef(null);
+  if (cameFrom.current === null) cameFrom.current = rememberedSection();
+  const section = sectionForPath(pathname, cameFrom.current);
+  useEffect(() => {
+    cameFrom.current = section;
+    rememberSection(section);
+  }, [section]);
 
   // Payroll-only accounts live entirely on /ps. Any other path bounces back.
   const payrollOnly = profile?.ps_payroll_only === true;
-  if (payrollOnly && location.pathname !== '/ps') {
+  if (payrollOnly && pathname !== '/ps') {
     return <Navigate to="/ps" replace />;
   }
 
   // Portal-only accounts live entirely on /portalPOC — same fence, one screen.
   const portalOnly = profile?.portal_only === true && profile?.role !== 'admin';
-  if (portalOnly && location.pathname !== '/portalPOC') {
+  if (portalOnly && pathname !== '/portalPOC') {
     return <Navigate to="/portalPOC" replace />;
   }
 
@@ -45,14 +93,9 @@ export default function Layout() {
 
   function closeNav() { setSidebarOpen(false); }
 
-  function switchSection(key) {
-    setSection(key);
-    localStorage.setItem('app_section', key);
-    setSidebarOpen(false);
-    if (key === 'ritzoini')   navigate('/');
-    if (key === 'one-on-one') navigate('/oo');
-    if (key === 'peer-sup')   navigate('/ps');
-    if (key === 'portal')     navigate('/portalPOC');
+  function switchSection(s) {
+    closeNav();
+    navigate(s.home);
   }
 
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
@@ -63,134 +106,51 @@ export default function Layout() {
   const canPortal = isAdmin || profile?.portal_only === true;
   const visibleSections = SECTIONS.filter(s => !s.dormant && (s.key !== 'portal' || canPortal));
 
-  const navLinks = {
-    ritzoini: (
-      <>
-        <NavLink to="/" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">⊞</span> Groups
-        </NavLink>
-        <NavLink to="/sessions" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">☑</span> Sessions
-        </NavLink>
-        <NavLink to="/calendar" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📅</span> Calendar
-        </NavLink>
-        <NavLink to="/instructors" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">🎓</span> Instructors
-        </NavLink>
-        {isAdmin && (
-          <NavLink to="/roster" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">📋</span> Roster
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/supervisors" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">👤</span> Users
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/payments" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">💰</span> Payments
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/payments2" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">💵</span> Payments 2.0
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/ecw-check" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">🧾</span> eCW Check
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/zoho-sync" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">🔗</span> Zoho Sync
-          </NavLink>
-        )}
-        {isAdmin && (
-          <NavLink to="/activity" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">📜</span> Activity Log
-          </NavLink>
-        )}
-      </>
-    ),
-    'one-on-one': (
-      <>
-        <NavLink to="/oo/clients" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">👤</span> Clients
-        </NavLink>
-        <NavLink to="/oo/call-list" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📞</span> Calls
-        </NavLink>
-        <NavLink to="/oo/calls" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">☑</span> Sessions
-        </NavLink>
-        <NavLink to="/oo/transcripts" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📝</span> Transcripts
-        </NavLink>
-        <NavLink to="/oo/referral-sources" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">🔗</span> Sources / EHR
-        </NavLink>
-        <NavLink to="/oo/peer-notes" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📋</span> Peer Notes
-        </NavLink>
-        <NavLink to="/calendar" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📅</span> Calendar
-        </NavLink>
-        {isAdmin && (
-          <NavLink to="/oo/payments" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">💰</span> Payments
-          </NavLink>
-        )}
-      </>
-    ),
-    portal: (
-      <>
-        <NavLink to="/portalPOC" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📥</span> Portal POC
-        </NavLink>
-      </>
-    ),
-    'peer-sup': (
-      <>
-        <NavLink to="/ps" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">👥</span> Peer Management
-        </NavLink>
-        {canCoSign && (
-          <NavLink to="/ps/cosign" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon">✍</span> Co-Sign Review
-          </NavLink>
-        )}
-        <NavLink to="/calendar" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-          <span className="nav-icon">📅</span> Calendar
-        </NavLink>
-      </>
-    ),
-  };
+  const nav = payrollOnly ? PAYROLL_ONLY_NAV : portalOnly ? PORTAL_ONLY_NAV : NAV[section];
+  const canSee = o => (!o?.admin || isAdmin) && (!o?.coSign || canCoSign);
+  const groups = nav
+    .map(([title, links]) => [title, links.filter(l => canSee(l[3]))])
+    .filter(([, links]) => links.length);
 
   return (
-    <div className="layout">
-      <button className="hamburger" onClick={() => setSidebarOpen(o => !o)} aria-label="Menu">☰</button>
+    <div className="layout" data-section={section}>
+      <button className="hamburger" onClick={() => setSidebarOpen(o => !o)}
+        aria-label="Menu" aria-expanded={sidebarOpen}>☰</button>
       <div className={`sidebar-overlay${sidebarOpen ? ' open' : ''}`} onClick={closeNav} />
       <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
 
         <div className="sidebar-logo">
           <h1>Ritzoini</h1>
-          <span>Practice Management</span>
         </div>
 
-        <nav className="sidebar-nav" onClick={closeNav}>
-          {payrollOnly ? (
-            <NavLink to="/ps" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-              <span className="nav-icon">💰</span> Payroll Report
-            </NavLink>
-          ) : portalOnly ? (
-            <NavLink to="/portalPOC" end className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-              <span className="nav-icon">📥</span> Portal POC
-            </NavLink>
-          ) : (navLinks[section] || navLinks.ritzoini)}
-        </nav>
+        <div className="sidebar-scroll">
+          {!payrollOnly && !portalOnly && (
+            <div className="section-switch" role="group" aria-label="Section">
+              {visibleSections.map(s => (
+                <button key={s.key} type="button" data-section={s.key}
+                  className={`section-btn${section === s.key ? ' active' : ''}`}
+                  aria-current={section === s.key ? 'true' : undefined}
+                  onClick={() => switchSection(s)}>
+                  <span className="section-dot" aria-hidden="true" />{s.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <nav className="sidebar-nav" aria-label="Main" onClick={closeNav}>
+            {groups.map(([title, links]) => (
+              <div className="nav-group" key={title || 'only'}>
+                {title && <div className="nav-group-title">{title}</div>}
+                {links.map(([to, icon, label, opts]) => (
+                  <NavLink key={to} to={to} end={!!opts?.end}
+                    className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                    <NavIcon name={icon} /> {label}
+                  </NavLink>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
 
         <div className="sidebar-footer">
           <div className="sidebar-user">
@@ -199,41 +159,12 @@ export default function Layout() {
               <p>{fullName || profile?.email}</p>
               <span>{profile?.role}</span>
             </div>
+            <button className="btn-signout" onClick={handleSignOut}>Sign Out</button>
           </div>
-          <button className="btn-signout" onClick={handleSignOut}>Sign Out</button>
         </div>
       </aside>
 
       <main className="main-content">
-        {/* Section switcher — hidden for single-screen restricted accounts */}
-        {!payrollOnly && !portalOnly && (
-        <div style={{
-          display: 'flex', justifyContent: 'center', gap: 28,
-          padding: '12px 0 10px',
-          borderBottom: '1px solid var(--gray-100)',
-          marginBottom: 0,
-        }}>
-          {visibleSections.map(s => (
-            <button
-              key={s.key}
-              onClick={() => switchSection(s.key)}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0',
-                fontSize: '0.8rem', fontWeight: section === s.key ? 700 : 400,
-                color: section === s.key ? 'var(--navy)' : 'var(--gray-400)',
-                borderBottom: section === s.key ? '2px solid var(--navy)' : '2px solid transparent',
-                transition: 'color 0.15s, border-color 0.15s',
-                letterSpacing: '0.01em',
-              }}
-              onMouseEnter={e => { if (section !== s.key) e.currentTarget.style.color = 'var(--gray-600)'; }}
-              onMouseLeave={e => { if (section !== s.key) e.currentTarget.style.color = 'var(--gray-400)'; }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        )}
-
         <Outlet />
       </main>
     </div>
