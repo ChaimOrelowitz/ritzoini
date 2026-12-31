@@ -8,7 +8,7 @@
 export const SECTIONS = [
   { key: 'ritzoini',   label: 'Ritzoini',       home: '/',          paths: [] },
   { key: 'one-on-one', label: 'One-On-One',     home: '/oo',        paths: ['/oo'], dormant: true },
-  { key: 'peer-sup',   label: 'Peers',          home: '/ps',        paths: ['/ps'] },
+  { key: 'peer-sup',   label: 'Links',          home: '/ps',        paths: ['/ps'] },
   // No pages yet: give it a home, paths and nav links before waking it up.
   { key: 'second-co',  label: 'Second company', home: '/',          paths: [], dormant: true },
   { key: 'portal',     label: 'Portal POC',     home: '/portalPOC', paths: ['/portalPOC'], dormant: true },

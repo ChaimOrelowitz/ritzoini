@@ -17,11 +17,11 @@ Ask before every merge to `main`, with computer and phone screenshots. Never han
 | 1. Three sections, three colors | Live 2026-12-31 | `peers-overhaul-1-sections` |
 | 2. New Peers pages: Peers, peer, client, Notes, Numbers, Payroll, Settings | Live 2026-12-31 | `peers-overhaul-2-pages` |
 | 2b. Numbers, answer first | Live 2026-12-31 | `peers-numbers-simpler` |
-| 2c. Texting from Airtable on Peers | Built, waiting for approval to merge | `peers-texting` |
+| 2c. Texting from Airtable on Peers | Live 2026-12-31 | `peers-texting` |
 | 3. Therapy notes on the client page (test with one client first) | Not started | |
 | 4. Second company | On hold until asked for | |
 
-**Next:** approval to merge step 2c, then check the Numbers against the owner's
+**Next:** approval to merge the Links switch colors (`links-switch`), then check the Numbers against the owner's
 own scorecard: how many notes have a readable signature date, and which names didn't match.
 
 **Test baseline (2026-12-30, before Step 1):** every backend test file passes except

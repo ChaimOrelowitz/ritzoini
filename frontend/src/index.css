@@ -92,7 +92,7 @@ input, select, textarea {
 }
 /* ── Section colors ──
    Set once on the layout; everything inside it reads these. The switcher's
-   buttons carry their own data-section so each dot shows its section's color.
+   buttons carry their own data-section so each one is always its section's color.
    Outside the layout (login) they are unset, and buttons keep --navy / --gold. */
 [data-section] {
   --section: #17264a;
@@ -155,9 +155,9 @@ input, select, textarea {
 .section-switch {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  background: rgba(0,0,0,0.24);
-  border-radius: 12px;
+  gap: 4px;
+  background: white;
+  border-radius: 13px;
   padding: 4px;
   margin-bottom: 16px;
 }
@@ -168,23 +168,24 @@ input, select, textarea {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 9px;
-  background: transparent;
+  background: var(--section);
   color: white;
   font-size: 15px;
   font-weight: 600;
   text-align: left;
 }
-.section-btn:hover { background: rgba(255,255,255,0.12); }
-.section-btn.active { background: white; color: var(--section); }
+/* Each section keeps its own color, open or not. Gold marks the open one. */
+.section-btn:hover { background: var(--section-hover); }
+.section-btn.active { box-shadow: inset 0 0 0 2.5px #f0cf7a; }
 
 .section-dot {
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: var(--section);
   box-shadow: 0 0 0 1.5px white;
   flex: none;
 }
+.section-btn.active .section-dot { background: #f0cf7a; box-shadow: 0 0 0 1.5px #f0cf7a; }
 
 .nav-group { display: flex; flex-direction: column; gap: 1px; margin-bottom: 13px; }
 .nav-group-title { font-size: 13px; color: rgba(255,255,255,0.72); padding: 0 12px 3px; }

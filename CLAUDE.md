@@ -122,7 +122,7 @@ Three things that bite:
   `ps_payroll_only`), enforced in `middleware/auth.js` and `Layout.js`.
 
 ## Sections and colors
-`components/layout/sections.js` lists the app's sections (Ritzoini navy, Peers teal, Second company
+`components/layout/sections.js` lists the app's sections (Ritzoini navy, Links teal (the Peers pages), Second company
 plum and dormant). The **address** decides the section; only the shared `/calendar` keeps the one you
 came from. `Layout.js` puts `data-section` on the page and `index.css` turns it into `--section`,
 `--section-hover` and `--section-tint`. Use those for section color; don't change `--navy`, `--gold`
