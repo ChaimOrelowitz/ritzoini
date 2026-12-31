@@ -140,10 +140,6 @@ export default function Layout() {
       <div className={`sidebar-overlay${sidebarOpen ? ' open' : ''}`} onClick={closeNav} />
       <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
 
-        <div className="sidebar-logo">
-          <h1>Ritzoini</h1>
-        </div>
-
         <div className="sidebar-scroll">
           {!payrollOnly && !portalOnly && (
             <div className="section-switch" role="group" aria-label="Section">
