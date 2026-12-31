@@ -29,6 +29,7 @@ const { ingestQueue, awaitingCount } = require('../utils/psIngest');
 const { runReviewBatch, isBatchRunning } = require('../utils/psBatch');
 const { sendReopenNotification } = require('../utils/reopenNotify');
 const { composeSuggestedReopenMessage } = require('./peerSupervision');
+const { getReport } = require('../utils/peerNoteTimeliness');
 const { logActivity, plural } = require('../utils/activityLog');
 const { safeEqual, rateLimiter, requireHttps, noStore } = require('../utils/privateAccess');
 const openapi = require('../docs/notesBotOpenapi');
@@ -187,6 +188,34 @@ router.get('/notes/:id', wrap(async (req, res) => {
   const row = UUID.test(req.params.id) ? await rowById(req.params.id) : null;
   if (!row) return res.status(404).json({ error: 'Note not found' });
   res.json(full(row));
+}));
+
+// GET /late-sessions?peer=name — sessions held with no note yet, from the peers' InSync
+// calendars (last 30 days). The same report as Numbers in the app; read-only, 10-minute cache.
+const clock = m => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m % 1440 >= 720 ? 'PM' : 'AM'}`;
+const NOTE_STATE = { not_started: 'no note started', open: 'started, not submitted', sent_back: 'sent back, waiting on the peer', other_time: 'a note exists at a different time that day' };
+const NOT_CHECKED = { confirm: 'name is spelled differently in InSync; the supervisor has to confirm it', not_visible: 'InSync does not show this calendar to the supervisor', unread: 'some days did not load' };
+router.get('/late-sessions', wrap(async (req, res) => {
+  const supervisor = process.env.AIRTABLE_SUPERVISOR_RECORD_ID;
+  if (!supervisor) throw Object.assign(new Error('No supervisor configured'), { status: 503 });
+  const want = String(req.query.peer || '').trim().toLowerCase();
+  const mine = r => !want || String(r.peer_name || '').toLowerCase().includes(want);
+  const report = await getReport(supervisor);
+  const view = s => ({ peer: s.peer_name, client: s.client, session_date: s.date, start_time: clock(s.start_minutes), session_type: s.type,
+    note: NOTE_STATE[s.state] || s.state, encounter_id: s.eid, due: s.due, days_late: s.days_late });
+  const rows = report.sessions.filter(mine), missing = rows.filter(s => ['not_started', 'open'].includes(s.state));
+  const oldest = (a, b) => a.date.localeCompare(b.date) || a.start_minutes - b.start_minutes;
+  const not_checked = report.peers.filter(p => p.state !== 'linked' && mine(p))
+    .map(p => ({ peer: p.peer_name, why: NOT_CHECKED[p.state] || p.state, ...(p.unread_days ? { days: p.unread_days } : {}) }));
+  const late = missing.filter(s => s.late).sort(oldest).map(view);
+  res.json({
+    checked_at: report.checked_at, since: report.since,
+    rule: 'A note is due by the end of the 3rd business day after the session. Saturdays, Sundays and federal holidays do not count.',
+    peers_matched: report.peers.filter(mine).length, late_count: late.length, late,
+    not_due_yet: missing.filter(s => !s.late).sort(oldest).map(view),
+    other: rows.filter(s => !missing.includes(s)).sort(oldest).map(view),
+    complete: not_checked.length === 0, not_checked,
+  });
 }));
 
 // ── pull and review (jobs) ───────────────────────────────────────────────────

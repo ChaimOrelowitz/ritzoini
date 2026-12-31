@@ -49,6 +49,12 @@ stub('utils/reopenNotify', { sendReopenNotification: async a => { calls.mail.pus
 stub('routes/peerSupervision', { composeSuggestedReopenMessage: (_m, review) => review?.reopen_message_to_peer || '' });
 stub('utils/activityLog', { logActivity: async e => { log.push(e); }, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}` });
 
+const session = (peer_name, state, late, extra = {}) => ({ visit_id: 'v', eid: null, peer_airtable_id: 'rec', peer_name, client: 'Client, Sample', type: 'Peer', date: '2026-12-21', start_minutes: 780, state, hours: 99, due: '2026-12-24', late, days_late: late ? 4 : 0, ...extra });
+stub('utils/peerNoteTimeliness', { getReport: async () => ({ checked_at: 'now', since: '2026-12-01', unlinked_calendars: [{ id: '9', name: 'Someone Else' }],
+  sessions: [session('Alder, Ruth', 'not_started', true), session('Alder, Ruth', 'open', true, { date: '2026-12-18', start_minutes: 0 }), session('Birch, Sam', 'not_started', false), session('Birch, Sam', 'sent_back', true)],
+  peers: [{ peer_name: 'Alder, Ruth', state: 'linked' }, { peer_name: 'Birch, Sam', state: 'linked' }, { peer_name: 'Cedar, Noah', state: 'not_visible' }] }) });
+process.env.AIRTABLE_SUPERVISOR_RECORD_ID = 'sup';
+
 process.env.NOTES_BOT_API_KEY = KEY;
 const express = require('express');
 const app = express(); app.use(express.json()); app.use('/b', require('../routes/notesBot'));
@@ -170,4 +176,20 @@ test('jobs: pull reports, one at a time, failed reviews can be retried, errors s
   ingest = async () => { throw new Error('InSync login failed'); };
   const f = await finished((await call('POST', '/pull')).body.job_id);
   assert.equal(f.status, 'failed'); assert.equal(f.error, 'InSync login failed');
+});
+
+test('late sessions: overdue apart from not due, and unchecked peers are named', async () => {
+  assert.equal((await call('GET', '/late-sessions', null, null)).status, 401);
+  const { status, body } = await call('GET', '/late-sessions');
+  assert.equal(status, 200);
+  assert.deepEqual(body.late.map(s => [s.peer, s.session_date, s.start_time, s.note, s.days_late]),
+    [['Alder, Ruth', '2026-12-18', '12:00 AM', 'started, not submitted', 4], ['Alder, Ruth', '2026-12-21', '1:00 PM', 'no note started', 4]]);
+  assert.equal(body.late_count, 2);
+  assert.deepEqual([body.not_due_yet.length, body.other.length, body.complete], [1, 1, false]);
+  assert.deepEqual(body.not_checked.map(p => p.peer), ['Cedar, Noah']);
+  assert.ok(!JSON.stringify(body).includes('Someone Else'));
+  const one = (await call('GET', '/late-sessions?peer=birch')).body;
+  assert.deepEqual([one.late_count, one.not_due_yet.length, one.complete, one.peers_matched], [0, 1, true, 1]);
+  assert.equal((await call('GET', '/late-sessions?peer=nobody')).body.peers_matched, 0);
+  assert.equal(calls.login, 0);
 });

@@ -30,11 +30,26 @@ in InSync under the supervisor's login. Keep the key secret and do not log note 
 | `GET /status` | | Counts waiting, flagged and clean; any running job; whether signing is on |
 | `GET /notes` | `status` (pending, reopened, signed), `review` (waiting, flagged, clean), `limit` (max 100), `offset` | List, without note text |
 | `GET /notes/{id}` | | Full note and AI review |
+| `GET /late-sessions` | `peer` (part of a name, optional) | Sessions held with no note yet, from the InSync calendars |
 | `POST /pull` | `from`, `to` (YYYY-MM-DD, optional) | Starts a pull job |
 | `POST /review` | `count` or `note_ids` (max 50) | Starts an AI review job |
 | `GET /jobs/{id}` | | Progress and result |
 | `POST /sign` | `note_ids` (max 20), `override_reason`, `dry_run` | Signs in InSync |
 | `POST /reopen` | `note_ids` (max 20), `reason`, `dry_run` | Sends notes back to the peer |
+
+## Which sessions are behind on their note
+
+`GET /late-sessions` reads the peers' InSync calendars for the last 30 days. The
+first call can take a minute; the answer is then reused for 10 minutes.
+
+- `late`: overdue. A note is due by the end of the 3rd business day after the
+  session. `days_late` is in business days.
+- `not_due_yet`: no note, but still on time.
+- `other`: sent back to the peer, or a note exists at a different time that day.
+- `not_checked`: peers whose calendar can't be read. **They may have late notes
+  too.** When `complete` is false, say so and name them.
+
+These sessions have no note to sign or reopen. This call only reads.
 
 ## Rules the API enforces
 

@@ -195,7 +195,8 @@ dates in `utils/yomTov.js`, listed to 2036), and the alert follows the same hour
 
 ## Notes bot API
 `routes/notesBot.js`, mounted at `/api/notes-bot/v1` — REST + OpenAPI so one
-outside AI bot can pull peer notes, run the AI review, sign and reopen. **It
+outside AI bot can pull peer notes, run the AI review, sign and reopen, and read which
+sessions have no note yet (`GET /late-sessions`, the late-notes report). **It
 carries PHI and signs as the supervisor**; it is deliberately separate from the
 MCP connector above. Off unless `NOTES_BOT_API_KEY` is set;
 `NOTES_BOT_READ_ONLY=on` blocks sign/reopen. Bot decisions are stored as
