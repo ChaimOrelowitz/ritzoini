@@ -21,7 +21,7 @@ Ask before every merge to `main`, with computer and phone screenshots. Never han
 | 3. Therapy notes on the client page (test with one client first) | Not started | |
 | 4. Second company | On hold until asked for | |
 
-**Next:** approval to merge the Links switch colors (`links-switch`), then check the Numbers against the owner's
+**Next:** nothing waiting for approval; the Links switch and Grok's late-sessions call went live 2026-12-31, then check the Numbers against the owner's
 own scorecard: how many notes have a readable signature date, and which names didn't match.
 
 **Test baseline (2026-12-30, before Step 1):** every backend test file passes except
