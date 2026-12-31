@@ -146,8 +146,19 @@ or `--cream`. The overhaul's plan and status are in `AI_TASKS.md`.
   `app_settings`) — not the old simulated/SMTP path `services/email.js`
   describes (that file is dead code, nothing requires it).
 
+## Peers pages
+`pages/peers/` + `PSCoSignPage.js` (the Notes page; its windows are reused elsewhere). `/ps` Peers, or the
+payroll report for `ps_payroll_only`; `/ps/peer/:id`; `/ps/client/:pid`; `/ps/cosign` Notes; `/ps/numbers`;
+`/ps/payroll`; `/ps/settings`. Look: `peers.css`, everything scoped to `.pz`. Client data comes from
+`routes/psOverview.js` (co-sign access only, never writes a note); the arithmetic is in `utils/psOverview.js`.
+Rules: a note is due by the end of the 3rd business day after the session (`utils/businessDays.js`), my co-sign
+by the 3rd after the peer signed; weeks run Monday–Sunday; the goal is 90% over 4 weeks; kick-backs are counted
+separately. The signing day is read from the note's own "Electronically Signed … on" line; without one the note
+stays out of the percentages and is shown as such. "Peers told me it's stuck" lives in `activity_log`
+(`area = 'stuck'`). Note authors match a peer only by identical name or confirmed calendar.
+
 ## Late peer notes
-Peer Management → **Late Notes** (`utils/peerNoteTimeliness.js`, `GET /api/ps/late-notes`):
+Numbers → **Late right now** (`utils/peerNoteTimeliness.js`, `GET /api/ps/late-notes`):
 sessions on the caseload's InSync calendars with no note 24/48/72 hours after they end,
 last 30 days, counting business days only (Mon–Fri minus federal holidays,
 `utils/publicHolidays.js`; the Jewish calendar does not apply here). Live and read-only with the PS Settings InSync

@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { api } from '../utils/api';
 import supabase from '../supabaseClient';
-import { useAuth } from '../context/AuthContext';
+import { Chevron, Section } from './peers/ui';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
@@ -24,7 +24,7 @@ function Chip({ color, children }) {
   return (
     <span style={{
       display: 'inline-block', padding: '2px 8px', borderRadius: 999,
-      fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.01em',
+      fontSize: '0.8125rem', fontWeight: 600, letterSpacing: '0.01em',
       background: c.bg, color: c.text, border: `1px solid ${c.border}`,
     }}>{children}</span>
   );
@@ -57,6 +57,13 @@ function SourceChip({ source }) {
 // Colour and label per AI decision. Deliberately separate from the duplicate
 // chip: duplication is a mechanical finding a human adjudicates, and must never
 // be folded into the AI's verdict.
+export function BotChip({ note }) {
+  const a = note.botAction?.action;
+  if (a === 'signed' && note.status === 'signed') return <Chip color="gray">Signed by Grok</Chip>;
+  if (a === 'reopened' && note.status === 'reopened') return <Chip color="orange">Sent back by Grok</Chip>;
+  return null;
+}
+
 const AI_DECISION_CHIP = {
   PASS:              { color: 'gray',   label: 'AI: pass' },
   REOPEN_TO_PEER:    { color: 'orange', label: 'Reopen to peer' },
@@ -134,7 +141,7 @@ const DIVIDER_LABELS = ['Note of Session', 'Diagnosis', 'Plan / Visit Codes', 'T
 
 // Split a flat note string into { label, value, start, divider } sections.
 // `start` is the char offset of `value` in the original text (for highlighting).
-function segmentNote(text) {
+export function segmentNote(text) {
   if (!text) return [];
   const marks = [];
   let m;
@@ -279,8 +286,8 @@ function highlightSlice(slice, sliceStart, ranges) {
 }
 
 // Renders a note as bold-headed sections, optionally highlighting matching text.
-function NoteBody({ text, highlightRanges }) {
-  if (!text) return <p style={{ color: 'var(--gray-400)', fontSize: '0.85rem', fontStyle: 'italic' }}>Note text not available.</p>;
+export function NoteBody({ text, highlightRanges }) {
+  if (!text) return <p style={{ color: 'var(--gray-400)', fontSize: '0.9375rem', fontStyle: 'italic' }}>Note text not available.</p>;
   const segs = segmentNote(text);
   return (
     <div>
@@ -297,14 +304,14 @@ function NoteBody({ text, highlightRanges }) {
             {seg.label && (
               <div style={{
                 fontWeight: 700, color: 'var(--navy)', marginBottom: 3,
-                fontSize: seg.divider ? '0.82rem' : '0.72rem',
+                fontSize: seg.divider ? '0.875rem' : '0.8125rem',
                 textTransform: 'uppercase', letterSpacing: '0.04em',
               }}>
                 {seg.label}
               </div>
             )}
             {(hasValue || highlightRanges) && (
-              <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.82rem', lineHeight: 1.6, color: seg.label ? 'var(--gray-700)' : 'var(--gray-500)' }}>
+              <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9375rem', lineHeight: 1.6, color: seg.label ? 'var(--gray-700)' : 'var(--gray-500)' }}>
                 {highlightRanges ? highlightSlice(seg.value, seg.start, highlightRanges) : seg.value.trim()}
               </div>
             )}
@@ -350,7 +357,7 @@ function needsOffsiteRationale(note) {
 // (the demographics line, the Diagnosis section, and the "Problem:" headers the
 // backend injects into the treatment plan). These three are what the Reviewer
 // wants visible without scrolling while reading or comparing a note.
-function noteFacts(note) {
+export function noteFacts(note) {
   const text = note?.fullNoteText || '';
 
   const ageM = /\bAge\s*[:\-]\s*(\d+)/i.exec(text);
@@ -385,8 +392,8 @@ function noteFacts(note) {
   return { age, duration, dxs, problems };
 }
 
-const factLbl  = { fontSize: '0.62rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gray-400)', paddingTop: 3 };
-const factDash = { fontSize: '0.78rem', color: 'var(--gray-400)' };
+const factLbl  = { fontSize: '0.8125rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gray-400)', paddingTop: 3 };
+const factDash = { fontSize: '0.875rem', color: 'var(--gray-400)' };
 
 function NoteFacts({ note }) {
   const { age, duration, dxs, problems } = useMemo(() => noteFacts(note), [note]);
@@ -394,7 +401,7 @@ function NoteFacts({ note }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: '5px 10px', marginTop: 8, alignItems: 'start' }}>
       <div style={factLbl}>Age</div>
-      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--gray-700)', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 7 }}>
+      <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--gray-700)', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 7 }}>
         <span>{age != null ? age : '—'}</span>
         <span style={{ color: 'var(--gray-300)' }}>·</span>
         <span style={{ ...factLbl, paddingTop: 0 }}>Duration</span>
@@ -418,7 +425,7 @@ function NoteFacts({ note }) {
 
 // ── AI review panel ───────────────────────────────────────────────────────────
 
-const revLbl = { fontSize: '0.64rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gray-400)', marginBottom: 3 };
+const revLbl = { fontSize: '0.8125rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gray-400)', marginBottom: 3 };
 
 function ReviewRow({ label, status, explanation }) {
   if (!status) return null;
@@ -429,7 +436,7 @@ function ReviewRow({ label, status, explanation }) {
       <div style={revLbl}>{label}</div>
       <Chip color={bad ? 'orange' : unknown ? 'gray' : 'blue'}>{status.replace(/_/g, ' ')}</Chip>
       {explanation && (
-        <div style={{ fontSize: '0.8rem', color: 'var(--gray-700)', lineHeight: 1.55, marginTop: 4 }}>{explanation}</div>
+        <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.55, marginTop: 4 }}>{explanation}</div>
       )}
     </div>
   );
@@ -443,7 +450,7 @@ function MessageBlock({ title, body, tone }) {
   return (
     <div style={{ marginTop: 12, padding: '10px 12px', background: c.bg, border: `1px solid ${c.border}`, borderRadius: 'var(--radius)' }}>
       <div style={{ ...revLbl, color: c.text }}>{title}</div>
-      <div style={{ fontSize: '0.82rem', color: c.text, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{body}</div>
+      <div style={{ fontSize: '0.9375rem', color: c.text, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{body}</div>
     </div>
   );
 }
@@ -458,7 +465,7 @@ function AiReviewPanel({ note }) {
   // reviewed when it came from the CRM, and re-reviewing it costs the same tokens
   // twice. Re-judge still forces a fresh review when you want one.
   if (!r && note.crmApproved) return (
-    <div style={{ fontSize: '0.82rem', color: 'var(--gray-600)', background: '#f8fafc',
+    <div style={{ fontSize: '0.9375rem', color: 'var(--gray-600)', background: '#f8fafc',
       border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', padding: '10px 12px' }}>
       <strong>No AI review — you approved this session in the CRM</strong>
       {note.crmApproved.approvedAt && <> on {new Date(note.crmApproved.approvedAt).toLocaleString()}</>}.
@@ -466,7 +473,7 @@ function AiReviewPanel({ note }) {
     </div>
   );
   if (!r) return (
-    <div style={{ fontSize: '0.82rem', color: 'var(--gray-400)', fontStyle: 'italic' }}>
+    <div style={{ fontSize: '0.9375rem', color: 'var(--gray-400)', fontStyle: 'italic' }}>
       No AI review stored for this note version.
     </div>
   );
@@ -475,7 +482,7 @@ function AiReviewPanel({ note }) {
     return (
       <div>
         <Chip color="red">AI review error</Chip>
-        <div style={{ fontSize: '0.82rem', color: '#991b1b', marginTop: 6 }}>
+        <div style={{ fontSize: '0.9375rem', color: '#991b1b', marginTop: 6 }}>
           {r.error || 'The AI response could not be parsed or validated.'} This note stays in the queue — re-judge to try again.
         </div>
         {r.raw_response && (
@@ -484,7 +491,7 @@ function AiReviewPanel({ note }) {
               {showRaw ? 'Hide' : 'Show'} raw response
             </button>
             {showRaw && (
-              <pre style={{ marginTop: 6, padding: 10, background: '#f8fafc', border: '1px solid var(--gray-100)', borderRadius: 4, fontSize: '0.7rem', whiteSpace: 'pre-wrap', maxHeight: 260, overflowY: 'auto' }}>
+              <pre style={{ marginTop: 6, padding: 10, background: '#f8fafc', border: '1px solid var(--gray-100)', borderRadius: 4, fontSize: '0.8125rem', whiteSpace: 'pre-wrap', maxHeight: 260, overflowY: 'auto' }}>
                 {r.raw_response}
               </pre>
             )}
@@ -504,7 +511,7 @@ function AiReviewPanel({ note }) {
       </div>
 
       {r.review_summary && (
-        <div style={{ fontSize: '0.84rem', color: 'var(--gray-700)', lineHeight: 1.6, marginBottom: 12 }}>{r.review_summary}</div>
+        <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.6, marginBottom: 12 }}>{r.review_summary}</div>
       )}
 
       <ReviewRow label="Diagnosis / problem alignment" status={r.diagnosis_problem_alignment?.status} explanation={r.diagnosis_problem_alignment?.explanation} />
@@ -527,7 +534,7 @@ function AiReviewPanel({ note }) {
           </div>
         )}
         {o.explanation && (
-          <div style={{ fontSize: '0.8rem', color: 'var(--gray-700)', lineHeight: 1.55, marginTop: 5 }}>{o.explanation}</div>
+          <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.55, marginTop: 5 }}>{o.explanation}</div>
         )}
       </div>
 
@@ -541,9 +548,9 @@ function AiReviewPanel({ note }) {
                 {iss.owner && <Chip color="gray">{iss.owner.replace(/_/g, ' ').toLowerCase()}</Chip>}
                 {iss.source && <Chip color="blue">{iss.source.replace(/_/g, ' ').toLowerCase()}</Chip>}
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--gray-700)', lineHeight: 1.55 }}>{iss.explanation}</div>
+              <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.55 }}>{iss.explanation}</div>
               {iss.evidence_from_note && (
-                <div style={{ fontSize: '0.76rem', color: 'var(--gray-500)', fontStyle: 'italic', marginTop: 2 }}>“{iss.evidence_from_note}”</div>
+                <div style={{ fontSize: '0.875rem', color: 'var(--gray-500)', fontStyle: 'italic', marginTop: 2 }}>“{iss.evidence_from_note}”</div>
               )}
             </div>
           ))}
@@ -553,7 +560,7 @@ function AiReviewPanel({ note }) {
       <MessageBlock title="Suggested message to the peer" body={note.suggestedReopenMessage || r.reopen_message_to_peer} />
       <MessageBlock title="Supervisor message" body={r.supervisor_message} tone="supervisor" />
 
-      <div style={{ marginTop: 12, fontSize: '0.68rem', color: 'var(--gray-400)' }}>
+      <div style={{ marginTop: 12, fontSize: '0.8125rem', color: 'var(--gray-400)' }}>
         {r.review_version} · {r.model} · reviewed {r.reviewed_at ? new Date(r.reviewed_at).toLocaleString() : '—'}
         {r.usage && (() => {
           // input_tokens is only the uncached part (the note); the system prompt
@@ -570,7 +577,7 @@ function AiReviewPanel({ note }) {
         )}
       </div>
       {showRaw && r.raw_response && (
-        <pre style={{ marginTop: 6, padding: 10, background: '#f8fafc', border: '1px solid var(--gray-100)', borderRadius: 4, fontSize: '0.7rem', whiteSpace: 'pre-wrap', maxHeight: 260, overflowY: 'auto' }}>
+        <pre style={{ marginTop: 6, padding: 10, background: '#f8fafc', border: '1px solid var(--gray-100)', borderRadius: 4, fontSize: '0.8125rem', whiteSpace: 'pre-wrap', maxHeight: 260, overflowY: 'auto' }}>
           {r.raw_response}
         </pre>
       )}
@@ -648,7 +655,7 @@ function DraggableModal({ storageKey, defaultWidth, defaultHeight, header, foote
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.5)' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{
+      <div className="modal-shell" style={{
         position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h,
         background: 'white', borderRadius: 'var(--radius)', boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
         display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -685,7 +692,7 @@ function ProgressBar({ pct }) {
   );
 }
 
-const lbl = { display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--gray-400)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 };
+const lbl = { display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--gray-400)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 };
 
 // ── NoteModal: the three-column review ────────────────────────────────────────
 //
@@ -811,12 +818,12 @@ function composeReopenReason(note, calls, added) {
 
 const cellPad = { padding: '10px 12px', borderBottom: '1px solid var(--gray-100)', verticalAlign: 'top' };
 const numBadge = bg => ({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18,
-  borderRadius: 999, background: bg, color: 'white', fontSize: '0.66rem', fontWeight: 800, flexShrink: 0 });
+  borderRadius: 999, background: bg, color: 'white', fontSize: '0.8125rem', fontWeight: 800, flexShrink: 0 });
 
 function CallButtons({ n, call, onCall, readOnly }) {
   const v = call?.verdict;
   if (readOnly) {
-    if (!v) return <span style={{ fontSize: '0.75rem', color: 'var(--gray-400)' }}>—</span>;
+    if (!v) return <span style={{ fontSize: '0.875rem', color: 'var(--gray-400)' }}>—</span>;
     return <Chip color={v === 'real' ? 'red' : 'blue'}>{v === 'real' ? '✗ Real' : '✓ Fine'}{call.explicit === false ? ' (auto)' : ''}</Chip>;
   }
   const btn = (val, label, on) => (
@@ -858,7 +865,7 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
 
   return (
     <div>
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+      <table className="review-grid" style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup><col style={{ width: '30%' }} /><col style={{ width: '50%' }} /><col style={{ width: '20%' }} /></colgroup>
         <thead>
           <tr style={{ position: 'sticky', top: 0, background: 'white', zIndex: 1 }}>
@@ -879,19 +886,19 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
                 <td style={cellPad}>
                   <div style={{ ...revLbl, marginBottom: 6 }}>{row.title}</div>
                   {!flagged && (hasReview
-                    ? <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#15803d' }}>✓ Good</span>
-                    : <span style={{ fontSize: '0.8rem', color: 'var(--gray-300)' }}>—</span>)}
+                    ? <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: '#15803d' }}>✓ Good</span>
+                    : <span style={{ fontSize: '0.9375rem', color: 'var(--gray-300)' }}>—</span>)}
                   {its.map(({ iss, n }) => {
                     const v = calls[n]?.verdict;
                     return (
                       <div key={n} style={{ display: 'flex', gap: 6, marginBottom: 8, opacity: v === 'fine' ? 0.5 : 1 }}>
                         <span style={numBadge(v === 'fine' ? '#16a34a' : v === 'real' ? '#dc2626' : '#ea580c')}>{n + 1}</span>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--gray-700)', lineHeight: 1.5, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.5, minWidth: 0 }}>
                           {iss.explanation}
                           {iss.severity && iss.severity !== 'REOPEN' && (
                             <span style={{ marginLeft: 6 }}><Chip color={/NONBILLABLE|SUPERVISOR/.test(iss.severity) ? 'red' : 'gray'}>{iss.severity.toLowerCase()}</Chip></span>
                           )}
-                          {iss.fix_for_peer && <div style={{ fontSize: '0.74rem', color: 'var(--gray-500)', marginTop: 2 }}>Fix: {iss.fix_for_peer}</div>}
+                          {iss.fix_for_peer && <div style={{ fontSize: '0.875rem', color: 'var(--gray-500)', marginTop: 2 }}>Fix: {iss.fix_for_peer}</div>}
                         </div>
                       </div>
                     );
@@ -899,9 +906,9 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
                   {mine.map(({ a, i }) => (
                     <div key={`a${i}`} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
                       <span style={numBadge('#7c3aed')}>{issues.length + i + 1}</span>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--gray-700)', lineHeight: 1.5, minWidth: 0 }}>
+                      <div style={{ fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.5, minWidth: 0 }}>
                         {a.text}
-                        <div style={{ fontSize: '0.68rem', color: '#7c3aed', fontWeight: 700 }}>Added by you</div>
+                        <div style={{ fontSize: '0.8125rem', color: '#7c3aed', fontWeight: 700 }}>Added by you</div>
                       </div>
                     </div>
                   ))}
@@ -912,16 +919,16 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
                     const val = seg.value.trim();
                     if (!val && seg.divider) return null;
                     if (compactRow(row.key)) return (
-                      <span key={si} style={{ fontSize: '0.76rem', color: 'var(--gray-600)', marginRight: 12, display: 'inline-block' }}>
+                      <span key={si} style={{ fontSize: '0.875rem', color: 'var(--gray-600)', marginRight: 12, display: 'inline-block' }}>
                         {seg.label && <strong style={{ color: 'var(--gray-500)' }}>{seg.label}: </strong>}{val}
                       </span>
                     );
                     return (
                       <div key={si} style={{ marginBottom: 6 }}>
                         {seg.label && rowKeyOfLabel(seg.label) !== row.key && (
-                          <div style={{ fontSize: '0.66rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{seg.label}</div>
+                          <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--navy)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{seg.label}</div>
                         )}
-                        <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.82rem', lineHeight: 1.6, color: 'var(--gray-700)' }}>
+                        <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9375rem', lineHeight: 1.6, color: 'var(--gray-700)' }}>
                           {ranges.length ? highlightSlice(seg.value, seg.start, ranges.map(([s, e]) => [s, e])) : val}
                         </div>
                       </div>
@@ -941,9 +948,9 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
                       {!readOnly && calls[n]?.verdict && (
                         <input className="form-input" value={calls[n]?.why || ''} placeholder="why? (optional)"
                           onChange={e => setCall(n, { ...calls[n], why: e.target.value })}
-                          style={{ marginTop: 4, width: '100%', padding: '3px 6px', fontSize: '0.74rem' }} />
+                          style={{ marginTop: 4, width: '100%', padding: '3px 6px', fontSize: '0.875rem' }} />
                       )}
-                      {readOnly && calls[n]?.why && <div style={{ fontSize: '0.72rem', color: 'var(--gray-500)', marginTop: 3 }}>“{calls[n].why}”</div>}
+                      {readOnly && calls[n]?.why && <div style={{ fontSize: '0.8125rem', color: 'var(--gray-500)', marginTop: 3 }}>“{calls[n].why}”</div>}
                     </div>
                   ))}
                   {mine.map(({ i }) => (
@@ -968,12 +975,12 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
           {adding ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <select className="form-input" value={adding.section} onChange={e => setAdding({ ...adding, section: e.target.value })}
-                style={{ padding: '5px 8px', fontSize: '0.8rem', width: 220 }}>
+                style={{ padding: '5px 8px', fontSize: '0.9375rem', width: 220 }}>
                 {rows.map(r => <option key={r.key} value={r.key}>{r.title}</option>)}
               </select>
               <textarea className="form-input" rows={2} autoFocus value={adding.text} placeholder="What did the AI miss?"
                 onChange={e => setAdding({ ...adding, text: e.target.value })}
-                style={{ flex: 1, minWidth: 240, fontFamily: 'inherit', fontSize: '0.8rem' }} />
+                style={{ flex: 1, minWidth: 240, fontFamily: 'inherit', fontSize: '0.9375rem' }} />
               <button className="btn btn-gold btn-sm" disabled={!adding.text.trim()}
                 onClick={() => { setAdded(list => [...list, { section: adding.section, text: adding.text.trim() }]); setAdding(null); }}>Add</button>
               <button className="btn btn-outline btn-sm" onClick={() => setAdding(null)}>Cancel</button>
@@ -991,7 +998,7 @@ function ReviewGrid({ note, calls, setCall, added, setAdded, readOnly }) {
 
 // canAct: show Sign / Reopen (the live queue only). onSign(humanReview) and
 // onReopen(humanReview, reason) receive the Reviewer's calls.
-function NoteModal({ note, onClose, canAct, onSign, onReopen, extraActions, busy }) {
+export function NoteModal({ note, onClose, canAct, onSign, onReopen, extraActions, busy }) {
   const [calls, setCalls] = useState({});     // { [n]: { verdict, why } }
   const [added, setAdded] = useState([]);     // [{ section, text }]
   const [showFull, setShowFull] = useState(false);
@@ -1019,7 +1026,7 @@ function NoteModal({ note, onClose, canAct, onSign, onReopen, extraActions, busy
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <h3 style={{ margin: 0, fontWeight: 700, color: 'var(--navy)', fontSize: '1rem' }}>{note.patientName}</h3>
-          <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: 'var(--gray-500)' }}>
+          <p style={{ margin: '2px 0 0', fontSize: '0.9375rem', color: 'var(--gray-500)' }}>
             {note.peerName} · {fmtDt(note.visitDatetime)}
           </p>
           <NoteFacts note={note} />
@@ -1033,17 +1040,17 @@ function NoteModal({ note, onClose, canAct, onSign, onReopen, extraActions, busy
         <DupeChip note={note} />
         <OffsiteChip offsite={note.offsite} />
         {r?.review_summary && r.decision !== 'PASS' && (
-          <span style={{ fontSize: '0.8rem', color: 'var(--gray-600)', marginLeft: 4 }}>{r.review_summary}</span>
+          <span style={{ fontSize: '0.9375rem', color: 'var(--gray-600)', marginLeft: 4 }}>{r.review_summary}</span>
         )}
       </div>
       {note.awaitingReview && (
-        <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#1d4ed8' }}>Not reviewed by the AI yet. Run <strong>Review next 10</strong> from the queue.</div>
+        <div style={{ marginTop: 8, fontSize: '0.9375rem', color: '#1d4ed8' }}>Not reviewed by the AI yet. Run <strong>Review next 10</strong> from the queue.</div>
       )}
       {r?.decision === 'AI_REVIEW_ERROR' && (
-        <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#991b1b' }}>AI review error: {r.error || 'the response could not be read'}. Re-judge to try again.</div>
+        <div style={{ marginTop: 8, fontSize: '0.9375rem', color: '#991b1b' }}>AI review error: {r.error || 'the response could not be read'}. Re-judge to try again.</div>
       )}
       {r?.supervisor_message && (
-        <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#991b1b' }}><strong>For the supervisor:</strong> {r.supervisor_message}</div>
+        <div style={{ marginTop: 8, fontSize: '0.9375rem', color: '#991b1b' }}><strong>For the supervisor:</strong> {r.supervisor_message}</div>
       )}
     </div>
   );
@@ -1054,7 +1061,7 @@ function NoteModal({ note, onClose, canAct, onSign, onReopen, extraActions, busy
       onClose={onClose} header={header}
       footer={(
         <div style={{ flexShrink: 0, padding: '12px 20px', borderTop: '1px solid var(--gray-100)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.76rem', color: 'var(--gray-500)', flex: 1 }}>
+          <span className="modal-hint" style={{ fontSize: '0.875rem', color: 'var(--gray-500)', flex: 1 }}>
             {canAct && issueCount > 0 && `${marked} of ${issueCount} marked. Unmarked issues count as real if you reopen, fine if you sign.`}
           </span>
           {extraActions}
@@ -1090,8 +1097,8 @@ function ComparePane({ note, highlightRanges }) {
   return (
     <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', border: '1px solid var(--gray-100)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
       <div style={{ flexShrink: 0, padding: '12px 16px', borderBottom: '1px solid var(--gray-100)', background: '#f8fafc' }}>
-        <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9rem' }}>{note.patientName}</div>
-        <div style={{ fontSize: '0.78rem', color: 'var(--gray-500)', marginTop: 2 }}>
+        <div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9375rem' }}>{note.patientName}</div>
+        <div style={{ fontSize: '0.875rem', color: 'var(--gray-500)', marginTop: 2 }}>
           {note.peerName} · {fmtDt(note.visitDatetime)}
         </div>
         <NoteFacts note={note} />
@@ -1157,12 +1164,12 @@ function MatchedSections({ a, b, sections }) {
         return (
           <div key={i} style={{ marginBottom: 10, border: '1px solid var(--gray-100)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
             <div style={{ padding: '6px 12px', background: '#fff7ed', borderBottom: '1px solid var(--gray-100)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--navy)' }}>{s.label}</span>
+              <span style={{ fontWeight: 700, fontSize: '0.875rem', color: 'var(--navy)' }}>{s.label}</span>
               <Chip color={s.pct >= 90 ? 'red' : 'orange'}>{s.pct}% similar</Chip>
             </div>
             <div style={{ display: 'flex', gap: 0 }}>
               {[{ t: ta, rg: cr?.a }, { t: tb, rg: cr?.b }].map((side, j) => (
-                <div key={j} style={{ flex: '1 1 0', minWidth: 0, padding: '8px 12px', fontSize: '0.78rem', lineHeight: 1.55,
+                <div key={j} style={{ flex: '1 1 0', minWidth: 0, padding: '8px 12px', fontSize: '0.875rem', lineHeight: 1.55,
                                       color: 'var(--gray-700)', maxHeight: 150, overflowY: 'auto',
                                       borderLeft: j ? '1px solid var(--gray-100)' : 'none' }}>
                   {side.t ? highlightSlice(side.t, 0, side.rg) : <em style={{ color: 'var(--gray-400)' }}>section not found</em>}
@@ -1189,7 +1196,7 @@ function CompareModal({ pair, onClose, onReopen, onSign, onDupeDecision }) {
         <h3 style={{ margin: 0, fontWeight: 700, color: 'var(--navy)', fontSize: '1rem' }}>Possible Duplicate</h3>
         {pct != null && <Chip color="orange">{pct}% highest section</Chip>}
         {decision && <Chip color={decision === 'confirmed' ? 'red' : 'gray'}>{decision}</Chip>}
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.75rem', color: 'var(--gray-500)' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.875rem', color: 'var(--gray-500)' }}>
           <span style={{ display: 'inline-block', width: 12, height: 12, background: '#fee2e2', borderRadius: 2, border: '1px solid #fecaca' }} />
           matching text
         </span>
@@ -1230,7 +1237,7 @@ function CompareModal({ pair, onClose, onReopen, onSign, onDupeDecision }) {
       )}>
       <div style={{ height: '100%', boxSizing: 'border-box', padding: '16px 20px', display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto' }}>
       <MatchedSections a={a} b={b} sections={sections} />
-      <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 260 }}>
+      <div className="compare-panes" style={{ flex: 1, display: 'flex', gap: 14, minHeight: 260 }}>
         {[{ note: a, rg: ranges?.a, other: b }, { note: b, rg: ranges?.b, other: a }].map(({ note, rg, other }) => (
           <div key={note.eid} style={{ flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <ComparePane note={note} highlightRanges={rg} />
@@ -1334,7 +1341,7 @@ function ReopenModal({ ctx, onClose, onDone }) {
         </div>
 
         <div style={{ padding: '18px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--gray-600)' }}>
+          <p style={{ margin: 0, fontSize: '0.9375rem', color: 'var(--gray-600)' }}>
             Reopening sends the note back to the peer for revision. Billed InSync encounters cannot be reopened; CRM notes need a reason.
             {ctx.notes.length > 1 && ' Each note keeps its own reason — edit any of them below, or set one reason for all.'}
           </p>
@@ -1349,7 +1356,7 @@ function ReopenModal({ ctx, onClose, onDone }) {
                 className="form-input" rows={4} value={bulkText} disabled={busy}
                 onChange={e => setBulkText(e.target.value)}
                 placeholder="e.g. Because this service occurred off-site on or after July 28, 2026, please add an explicit sentence explaining why this specific client needed the service outside the clinic rather than at the clinic on that date…"
-                style={{ width: '100%', resize: 'vertical', fontFamily: 'inherit', fontSize: '0.82rem' }}
+                style={{ width: '100%', resize: 'vertical', fontFamily: 'inherit', fontSize: '0.9375rem' }}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-outline btn-sm" disabled={busy || !bulkText.trim()}
@@ -1377,8 +1384,8 @@ function ReopenModal({ ctx, onClose, onDone }) {
                     Hidden in compact mode so a 30-note batch stays navigable. */}
                 <div style={{ flex: compact ? '0 0 240px' : '1 1 340px', minWidth: 0, border: '1px solid var(--gray-100)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
                   <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--gray-100)', background: '#f8fafc' }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy)' }}>{n.note.patientName}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: 2 }}>
+                    <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--navy)' }}>{n.note.patientName}</div>
+                    <div style={{ fontSize: '0.875rem', color: 'var(--gray-500)', marginTop: 2 }}>
                       {n.note.peerName} · {fmtDt(n.note.visitDatetime)}{n.note.mrn ? ` · MRN ${n.note.mrn}` : ''}
                     </div>
                   </div>
@@ -1396,10 +1403,10 @@ function ReopenModal({ ctx, onClose, onDone }) {
                     onChange={e => setReasons(rs => rs.map((v, j) => j === i ? e.target.value : v))}
                     disabled={busy || (r && r.ok)}
                     placeholder="Reason for reopening (required)"
-                    style={{ width: '100%', flex: 1, minHeight: compact ? 90 : 180, resize: 'vertical', fontFamily: 'inherit', fontSize: '0.82rem' }}
+                    style={{ width: '100%', flex: 1, minHeight: compact ? 90 : 180, resize: 'vertical', fontFamily: 'inherit', fontSize: '0.9375rem' }}
                   />
                   {r && (
-                    <div style={{ marginTop: 8, fontSize: '0.78rem', fontWeight: 600 }}>
+                    <div style={{ marginTop: 8, fontSize: '0.875rem', fontWeight: 600 }}>
                       <div style={{ color: r.ok ? '#15803d' : '#dc2626' }}>
                         {r.ok ? '✓ Reopened for revision' : `✗ ${r.message || 'Failed'}`}
                       </div>
@@ -1418,7 +1425,7 @@ function ReopenModal({ ctx, onClose, onDone }) {
 
         <div style={{ padding: '16px 24px', borderTop: '1px solid var(--gray-100)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {!allDone ? (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--gray-600)', cursor: 'pointer' }}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.875rem', color: 'var(--gray-600)', cursor: 'pointer' }}
               title="Overrides the Settings switch for this batch only.">
               <input type="checkbox" checked={sendEmail === false}
                 onChange={e => setSendEmail(e.target.checked ? false : undefined)}
@@ -1459,18 +1466,18 @@ function LearningStats() {
   }, []);
   const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
   const th = { ...revLbl, textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--gray-200)' };
-  const td = { padding: '6px 8px', fontSize: '0.8rem', color: 'var(--gray-700)', borderBottom: '1px solid var(--gray-100)' };
+  const td = { padding: '6px 8px', fontSize: '0.9375rem', color: 'var(--gray-700)', borderBottom: '1px solid var(--gray-100)' };
   return (
     <section style={sectionStyle}>
       <p style={sectionLabel}>How the AI is doing</p>
-      <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: 'var(--gray-600)', lineHeight: 1.6 }}>
+      <p style={{ margin: '0 0 12px', fontSize: '0.9375rem', color: 'var(--gray-600)', lineHeight: 1.6 }}>
         One row per <strong>Review next 10</strong> batch, newest first, counting the notes you've signed or reopened.
         <strong> Overruled</strong> is the share of the AI's issues that you (or a Sign) counted as fine;
         <strong> missed</strong> is issues you added. If the AI is learning, both should go down over time.
       </p>
-      {error ? <div style={{ fontSize: '0.8rem', color: '#dc2626' }}>{error}</div>
-        : !rows ? <div style={{ fontSize: '0.8rem', color: 'var(--gray-400)' }}>Loading…</div>
-        : !rows.length ? <div style={{ fontSize: '0.8rem', color: 'var(--gray-400)' }}>No batches yet. Numbers appear after your next Review next 10.</div>
+      {error ? <div style={{ fontSize: '0.9375rem', color: '#dc2626' }}>{error}</div>
+        : !rows ? <div style={{ fontSize: '0.9375rem', color: 'var(--gray-400)' }}>Loading…</div>
+        : !rows.length ? <div style={{ fontSize: '0.9375rem', color: 'var(--gray-400)' }}>No batches yet. Numbers appear after your next Review next 10.</div>
         : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1513,12 +1520,12 @@ function PromptProvenance() {
   return (
     <section style={{ ...sectionStyle, background: '#f0fdf4', borderColor: '#bbf7d0' }}>
       <p style={{ ...sectionLabel, color: '#15803d' }}>What the AI is actually being sent</p>
-      <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--gray-600)', lineHeight: 1.6 }}>
+      <p style={{ margin: '0 0 10px', fontSize: '0.9375rem', color: 'var(--gray-600)', lineHeight: 1.6 }}>
         Loads the exact system prompt the next review will use, straight from the engine — so you can
         confirm your saved edits are live rather than trusting the text box above.
       </p>
       <button className="btn btn-outline btn-sm" onClick={check}>Verify the live prompt</button>
-      {error && <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#dc2626' }}>{error}</div>}
+      {error && <div style={{ marginTop: 8, fontSize: '0.9375rem', color: '#dc2626' }}>{error}</div>}
       {data && (
         <div style={{ marginTop: 12 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -1527,7 +1534,7 @@ function PromptProvenance() {
             <Chip color="gray">{data.chars.toLocaleString()} chars total</Chip>
           </div>
           {(data.core.matchesSaved === false || data.offsite.matchesSaved === false) && (
-            <div style={{ fontSize: '0.8rem', color: '#dc2626', marginBottom: 8 }}>
+            <div style={{ fontSize: '0.9375rem', color: '#dc2626', marginBottom: 8 }}>
               ⚠ The live prompt does not match what is saved — save again and re-check.
             </div>
           )}
@@ -1536,17 +1543,17 @@ function PromptProvenance() {
           </button>
           {open && (
             <pre style={{ marginTop: 8, padding: 12, background: 'white', border: '1px solid var(--gray-200)',
-                          borderRadius: 4, fontSize: '0.7rem', lineHeight: 1.5, whiteSpace: 'pre-wrap',
+                          borderRadius: 4, fontSize: '0.8125rem', lineHeight: 1.5, whiteSpace: 'pre-wrap',
                           maxHeight: 420, overflowY: 'auto' }}>{data.systemPrompt}</pre>
           )}
-          <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--gray-500)' }}>{data.note}</div>
+          <div style={{ marginTop: 8, fontSize: '0.8125rem', color: 'var(--gray-500)' }}>{data.note}</div>
         </div>
       )}
     </section>
   );
 }
 
-function SettingsTab() {
+export function SettingsTab() {
   const [form, setForm] = useState({
     insync_username: '', insync_password: '', anthropic_api_key: '',
     no_school_start: '', no_school_end: '', provider_id: '',
@@ -1618,7 +1625,7 @@ function SettingsTab() {
               />
               <button type="button" onClick={() => setShowPass(p => !p)} style={{
                 position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: 'var(--gray-500)',
+                background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', color: 'var(--gray-500)',
               }}>{showPass ? 'Hide' : 'Show'}</button>
             </div>
           </div>
@@ -1639,7 +1646,7 @@ function SettingsTab() {
 
       <section style={sectionStyle}>
         <p style={sectionLabel}>No-School Date Range</p>
-        <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: 'var(--gray-500)' }}>
+        <p style={{ margin: '0 0 12px', fontSize: '0.9375rem', color: 'var(--gray-500)' }}>
           Sessions during this window won't trigger the "minor during school hours" flag. Format: MM/DD
         </p>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
@@ -1661,11 +1668,11 @@ function SettingsTab() {
           <input type="checkbox" checked={!!form.reopen_email_enabled}
             onChange={e => setForm(f => ({ ...f, reopen_email_enabled: e.target.checked }))}
             style={{ width: 16, height: 16 }} />
-          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--navy)' }}>
+          <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--navy)' }}>
             Send an email when a note is reopened
           </span>
         </label>
-        <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: 'var(--gray-500)' }}>
+        <p style={{ margin: '0 0 12px', fontSize: '0.9375rem', color: 'var(--gray-500)' }}>
           {form.reopen_email_enabled
             ? 'On — reopening a note emails a PDF of it to the recipient below. '
             : 'Off — notes still reopen in InSync or the CRM and still move to “Waiting on Peer”; no email goes out. '}
@@ -1693,7 +1700,7 @@ function SettingsTab() {
       </section>
 
       <div style={{ ...sectionStyle, background: '#eff6ff', borderColor: '#bfdbfe' }}>
-        <p style={{ margin: 0, fontSize: '0.82rem', color: '#1e40af', lineHeight: 1.6 }}>
+        <p style={{ margin: 0, fontSize: '0.9375rem', color: '#1e40af', lineHeight: 1.6 }}>
           <strong>Duplicate awareness is mechanical and has no AI prompt.</strong> Notes are compared
           section by section (Focus, Activities, Interventions, Patient's Response, Plan) using text
           similarity only — zero AI calls. A note is flagged when one substantive section is at least
@@ -1704,7 +1711,7 @@ function SettingsTab() {
       </div>
 
       <div style={{ ...sectionStyle, background: '#f8fafc' }}>
-        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--gray-700)', lineHeight: 1.6 }}>
+        <p style={{ margin: 0, fontSize: '0.9375rem', color: 'var(--gray-700)', lineHeight: 1.6 }}>
           The two prompts below are joined into <strong>one</strong> AI request per note version,
           together with a fixed JSON output contract. They are instructions only — the note's own data
           is sent separately, which is what keeps the instruction text identical across notes so it can
@@ -1765,17 +1772,17 @@ function PromptEditor({ title, help, tokens = [], value, onChange, defaultValue,
           Reset to default
         </button>
       </div>
-      <p style={{ margin: '8px 0 10px', fontSize: '0.8rem', color: 'var(--gray-500)' }}>{help}</p>
+      <p style={{ margin: '8px 0 10px', fontSize: '0.9375rem', color: 'var(--gray-500)' }}>{help}</p>
 
       <textarea
         className="form-input" rows={14}
         value={value} onChange={e => onChange(e.target.value)}
         placeholder={defaultValue}
         spellCheck={false}
-        style={{ width: '100%', resize: 'vertical', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.76rem', lineHeight: 1.55 }}
+        style={{ width: '100%', resize: 'vertical', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.875rem', lineHeight: 1.55 }}
       />
 
-      <div style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--gray-500)' }}>
+      <div style={{ marginTop: 8, fontSize: '0.875rem', color: 'var(--gray-500)' }}>
         {tokens.length === 0
           ? "Instructions only — the note's data is sent separately, so this text stays identical across notes and can be cached."
           : "Placeholders — keep these, they inject the note's data: "}
@@ -1790,7 +1797,7 @@ function PromptEditor({ title, help, tokens = [], value, onChange, defaultValue,
       </div>
 
       {warn ? (
-        <div style={{ marginTop: 10, padding: '8px 10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 'var(--radius)', fontSize: '0.76rem', color: '#dc2626' }}>
+        <div style={{ marginTop: 10, padding: '8px 10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 'var(--radius)', fontSize: '0.875rem', color: '#dc2626' }}>
           {missingToken.length > 0 && (
             <div>⚠ Missing placeholder{missingToken.length > 1 ? 's' : ''}: {missingToken.join(', ')} — the AI won't see that part of the note.</div>
           )}
@@ -1799,7 +1806,7 @@ function PromptEditor({ title, help, tokens = [], value, onChange, defaultValue,
           )}
         </div>
       ) : (
-        <div style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--gray-400)' }}>
+        <div style={{ marginTop: 8, fontSize: '0.875rem', color: 'var(--gray-400)' }}>
           {isDefault ? 'Using the built-in default.' : '✓ Custom prompt — placeholders and JSON contract look intact.'}
         </div>
       )}
@@ -1808,7 +1815,7 @@ function PromptEditor({ title, help, tokens = [], value, onChange, defaultValue,
 }
 
 const sectionStyle = { marginBottom: 24, padding: 18, background: '#f8fafc', borderRadius: 'var(--radius)', border: '1px solid var(--gray-100)' };
-const sectionLabel = { margin: '0 0 12px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--gray-500)' };
+const sectionLabel = { margin: '0 0 12px', fontSize: '0.8125rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--gray-500)' };
 // ── VersionsModal ─────────────────────────────────────────────────────────────
 
 // Side-by-side of every stored version of one note (oldest → newest). The point
@@ -1819,12 +1826,12 @@ function VersionPane({ note }) {
   return (
     <div style={{ flex: '1 1 320px', minWidth: 0, border: '1px solid var(--gray-100)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
       <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--gray-100)', background: '#f8fafc', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9rem' }}>Version {note.version}</span>
+        <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9375rem' }}>Version {note.version}</span>
         <Chip color={statusColor}>{note.status}</Chip>
         <Chip color={note.verdict === 'clean' ? 'gray' : 'red'}>{note.verdict}</Chip>
       </div>
       {note.reopenReason && (
-        <div style={{ padding: '8px 16px', background: '#fff7ed', borderBottom: '1px solid var(--gray-100)', fontSize: '0.76rem', color: '#9a3412' }}>
+        <div style={{ padding: '8px 16px', background: '#fff7ed', borderBottom: '1px solid var(--gray-100)', fontSize: '0.875rem', color: '#9a3412' }}>
           <strong>Reopen reason:</strong> {note.reopenReason}
         </div>
       )}
@@ -1835,7 +1842,7 @@ function VersionPane({ note }) {
   );
 }
 
-function VersionsModal({ versions, onClose }) {
+export function VersionsModal({ versions, onClose }) {
   if (!versions) return null;
   return (
     <div style={{
@@ -1858,11 +1865,8 @@ function VersionsModal({ versions, onClose }) {
   );
 }
 
-// ── QueueTab ──────────────────────────────────────────────────────────────────
+// ── Notes page ──────────────────────────────────────────────────────────────────
 
-const VIEWS = [['queue', 'Queue'], ['reopened', 'Waiting on Peer'], ['archive', 'Archive']];
-
-// MM/DD/YYYY (how InSync writes it, and our date key) → "Mon, Aug 3, 2026".
 function fmtDateKey(key) {
   const d = new Date(key);
   if (isNaN(d)) return key;
@@ -1927,12 +1931,12 @@ function DatePickerModal({ onClose, onPull }) {
             <div>
               <label style={lbl}>Visit dates from</label>
               <input type="date" className="form-input" value={from} max={to} onChange={e => setFrom(e.target.value)}
-                style={{ padding: '5px 8px', fontSize: '0.8rem' }} />
+                style={{ padding: '5px 8px', fontSize: '0.9375rem' }} />
             </div>
             <div>
               <label style={lbl}>to</label>
               <input type="date" className="form-input" value={to} min={from} onChange={e => setTo(e.target.value)}
-                style={{ padding: '5px 8px', fontSize: '0.8rem' }} />
+                style={{ padding: '5px 8px', fontSize: '0.9375rem' }} />
             </div>
             <button className="btn btn-outline btn-sm" disabled={loading} onClick={() => loadDates(from, to)}>
               {loading ? 'Reading…' : 'Search InSync'}
@@ -1946,10 +1950,10 @@ function DatePickerModal({ onClose, onPull }) {
               ))}
             </div>
           </div>
-          {loading && <div style={{ color: 'var(--gray-400)', fontSize: '0.85rem' }}>Reading the InSync queue…</div>}
-          {error && <div style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{error}</div>}
+          {loading && <div style={{ color: 'var(--gray-400)', fontSize: '0.9375rem' }}>Reading the InSync queue…</div>}
+          {error && <div style={{ color: '#b91c1c', fontSize: '0.9375rem' }}>{error}</div>}
           {!loading && !error && dates.length === 0 && (
-            <div style={{ color: 'var(--gray-400)', fontSize: '0.85rem' }}>
+            <div style={{ color: 'var(--gray-400)', fontSize: '0.9375rem' }}>
               Nothing is awaiting co-signature in InSync with a visit date in this window. Try an earlier <strong>from</strong> date.
             </div>
           )}
@@ -1968,15 +1972,15 @@ function DatePickerModal({ onClose, onPull }) {
                   border: `1px solid ${picked.has(d.key) ? '#fde68a' : 'transparent'}`,
                 }}>
                   <input type="checkbox" checked={picked.has(d.key)} onChange={() => toggle(d.key)} />
-                  <span style={{ fontWeight: 600, fontSize: '0.85rem', minWidth: 165 }}>{fmtDateKey(d.key)}</span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--gray-600)' }}>
+                  <span style={{ fontWeight: 600, fontSize: '0.9375rem', minWidth: 165 }}>{fmtDateKey(d.key)}</span>
+                  <span style={{ fontSize: '0.9375rem', color: 'var(--gray-600)' }}>
                     {d.total} note{d.total === 1 ? '' : 's'}
                     {d.known > 0 && <span style={{ color: 'var(--gray-400)' }}> · {d.known} already in queue</span>}
                     {d.fresh > 0 && <span style={{ color: '#065f46', fontWeight: 600 }}> · {d.fresh} new</span>}
                   </span>
                 </label>
               ))}
-              <div style={{ marginTop: 14, fontSize: '0.76rem', color: 'var(--gray-600)', background: 'var(--gray-50, #f9fafb)', borderRadius: 'var(--radius)', padding: '10px 12px' }}>
+              <div style={{ marginTop: 14, fontSize: '0.875rem', color: 'var(--gray-600)', background: 'var(--gray-50, #f9fafb)', borderRadius: 'var(--radius)', padding: '10px 12px' }}>
                 Duplicate detection compares each note against everything unsigned in your
                 queue — so pulling a wider range, and signing at the end, catches copying
                 that a one-day-at-a-time pass would miss.
@@ -1985,7 +1989,7 @@ function DatePickerModal({ onClose, onPull }) {
           )}
         </div>
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--gray-600)' }}>
+          <span style={{ fontSize: '0.9375rem', color: 'var(--gray-600)' }}>
             {picked.size === 0 ? 'No dates selected'
               : `${picked.size} date${picked.size === 1 ? '' : 's'} · ${noteCount} note${noteCount === 1 ? '' : 's'}${freshCount ? `, ${freshCount} new` : ''}`}
           </span>
@@ -1997,15 +2001,6 @@ function DatePickerModal({ onClose, onPull }) {
           </span>
         </div>
       </div>
-    </div>
-  );
-}
-
-function StatTile({ label, val, color }) {
-  return (
-    <div style={{ background: 'white', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', padding: '12px 20px', minWidth: 130, textAlign: 'center' }}>
-      <div style={{ fontSize: '1.5rem', fontWeight: 800, color }}>{val}</div>
-      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--gray-400)', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: 2 }}>{label}</div>
     </div>
   );
 }
@@ -2034,9 +2029,9 @@ function MultiFilter({ label, options, selected, onChange }) {
             background: 'white', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)',
             boxShadow: '0 10px 30px rgba(0,0,0,0.15)', minWidth: 200, maxHeight: 300, overflowY: 'auto', padding: 6,
           }}>
-            {options.length === 0 && <div style={{ padding: 8, fontSize: '0.8rem', color: 'var(--gray-400)' }}>None</div>}
+            {options.length === 0 && <div style={{ padding: 8, fontSize: '0.9375rem', color: 'var(--gray-400)' }}>None</div>}
             {options.map(opt => (
-              <label key={opt} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '5px 6px', fontSize: '0.8rem', cursor: 'pointer', color: 'var(--gray-700)' }}>
+              <label key={opt} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '5px 6px', fontSize: '0.9375rem', cursor: 'pointer', color: 'var(--gray-700)' }}>
                 <input type="checkbox" checked={selected.has(opt)} onChange={() => toggle(opt)} style={{ width: 14, height: 14, flexShrink: 0 }} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{opt}</span>
               </label>
@@ -2099,7 +2094,7 @@ function groupNotes(list, mode) {
 function GroupPicker({ mode, onChange }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>Group by</span>
+      <span style={{ fontSize: '0.875rem', color: 'var(--gray-500)' }}>Group by</span>
       {GROUP_MODES.map(([key, label]) => (
         <button key={key} type="button"
           className={mode === key ? 'btn btn-gold btn-xs' : 'btn btn-outline btn-xs'}
@@ -2124,12 +2119,12 @@ function GroupedNotes({ notes, mode, renderNote, collapsed, onToggle }) {
         background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left',
         display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6,
         fontWeight: level === 0 ? 800 : 700,
-        fontSize: level === 0 ? '0.85rem' : '0.8rem',
+        fontSize: '0.9375rem',
         color: level === 0 ? 'var(--navy)' : 'var(--gray-600)',
       }}>
       <span style={{ color: 'var(--gray-400)' }}>{collapsed.has(key) ? '▸' : '▾'}</span>
       {label}
-      <span style={{ fontWeight: 600, color: 'var(--gray-400)', fontSize: '0.72rem' }}>({count})</span>
+      <span style={{ fontWeight: 600, color: 'var(--gray-400)', fontSize: '0.8125rem' }}>({count})</span>
     </button>
   );
 
@@ -2163,19 +2158,24 @@ function GroupedNotes({ notes, mode, renderNote, collapsed, onToggle }) {
   );
 }
 
-function QueueTab() {
-  const [view,     setView]     = useState('queue');   // queue | reopened | archive
+const STATUS_WORD = { pending: 'waiting for me', reopened: 'sent back', signed: 'signed', superseded: 'older version' };
+
+export default function PSCoSignPage() {
+  // notes = pending; the other lists stand beside it and are never mixed into it.
   const [notes,    setNotes]    = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [pulling,  setPulling]  = useState(false);
   const [batching, setBatching] = useState(false);     // "Review next 10" running
-  const [showAwaiting, setShowAwaiting] = useState(false);
+  const [reopened, setReopened] = useState(null);      // null until read
+  const [signed,   setSigned]   = useState(null);
+  const [found,    setFound]    = useState(null);      // { notes, more } for the committed search
+  const [open,     setOpen]     = useState({ mine: true });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [progress, setProgress] = useState(null);      // { msg, pct }
   const [search,   setSearch]   = useState('');
   const [query,    setQuery]    = useState('');         // committed search term
   const [selected, setSelected] = useState(new Set());
   const [busyIds,  setBusyIds]  = useState(new Set());
-  const [showClean,   setShowClean]   = useState(false);
   const [rejudgingId, setRejudgingId] = useState(null);
   const [noteModal,    setNoteModal]    = useState(null);
   const [compareModal, setCompareModal] = useState(null);   // { a, b }
@@ -2200,24 +2200,36 @@ function QueueTab() {
 
   const clearFilters = () => { setFClient(new Set()); setFPeer(new Set()); setFLen(new Set()); setFSource(new Set()); setDFrom(''); setDTo(''); };
 
+  const read = useCallback(async status => {
+    const data = await api.get(`/ps/cosign/notes?status=${status}`);
+    return Array.isArray(data) ? data : [];
+  }, []);
+  const signedOpen = useRef(false);
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      let path;
-      if (view === 'reopened')    path = '/ps/cosign/notes?status=reopened';
-      else if (view === 'archive') path = `/ps/cosign/notes?status=signed,superseded${query ? `&q=${encodeURIComponent(query)}` : ''}`;
-      else                        path = '/ps/cosign/notes?status=pending';
-      const data = await api.get(path);
-      setNotes(Array.isArray(data) ? data : []);
-      setSelected(new Set());
-    } catch (ex) { alert(ex.message); }
-    finally { setLoading(false); }
-  }, [view, query]);
+    const quiet = fn => fn.catch(ex => alert(ex.message));
+    await Promise.all([
+      quiet(read('pending').then(d => { setNotes(d); setSelected(new Set()); })).finally(() => setLoading(false)),
+      quiet(read('reopened').then(setReopened)),
+      signedOpen.current ? quiet(read('signed,superseded').then(setSigned)) : null,
+    ]);
+  }, [read]);
+  const runSearch = useCallback(async () => {
+    if (!query) { setFound(null); return; }
+    try { setFound(await api.get(`/ps/overview/search?q=${encodeURIComponent(query)}`)); }
+    catch (ex) { alert(ex.message); setQuery(''); }
+  }, [query]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { runSearch(); }, [runSearch, notes]);   // a sign or reopen refreshes the results too
   useEffect(() => () => { if (esRef.current) esRef.current.close(); }, []);
-  // Filter options are drawn from the current view's notes, so reset on switch.
-  useEffect(() => { setFClient(new Set()); setFPeer(new Set()); setFLen(new Set()); setFSource(new Set()); setDFrom(''); setDTo(''); }, [view]);
+  const toggle = key => {
+    setOpen(o => ({ ...o, [key]: !o[key] }));
+    // Signed notes are many, so they are read the first time the list is opened.
+    if (key === 'signed' && !signedOpen.current) {
+      signedOpen.current = true;
+      read('signed,superseded').then(setSigned).catch(ex => { signedOpen.current = false; setOpen(o => ({ ...o, signed: false })); alert(ex.message); });
+    }
+  };
 
   // `dates` — MM/DD/YYYY keys from the date picker. Omitted pulls the whole queue.
   // `source` — 'insync' (the co-sign queue) or 'crm' (the CRM's supervisor-review
@@ -2332,7 +2344,8 @@ function QueueTab() {
   }
 
   // Filter options come from what's actually loaded, sorted.
-  const uniq = sel => [...new Set(notes.map(sel).filter(Boolean))].sort();
+  const loaded = found ? found.notes : [...notes, ...(reopened || []), ...(signed || [])];
+  const uniq = sel => [...new Set(loaded.map(sel).filter(Boolean))].sort();
   const clientOpts = uniq(n => n.patientName);
   const peerOpts   = uniq(n => n.peerName);
   const lenOpts    = uniq(n => n.totalTime);
@@ -2341,7 +2354,7 @@ function QueueTab() {
 
   const fromD = dFrom ? new Date(dFrom + 'T00:00:00') : null;
   const toD   = dTo   ? new Date(dTo   + 'T23:59:59') : null;
-  const filtered = notes.filter(n => {
+  const passes = n => {
     if (fClient.size && !fClient.has(n.patientName)) return false;
     if (fPeer.size   && !fPeer.has(n.peerName))      return false;
     if (fLen.size    && !fLen.has(n.totalTime))      return false;
@@ -2351,29 +2364,33 @@ function QueueTab() {
       if (d) { if (fromD && d < fromD) return false; if (toD && d > toD) return false; }
     }
     return true;
-  });
+  };
+  const filtered = notes.filter(passes);
 
   const awaiting = filtered.filter(n => n.awaitingReview);
   const clean   = filtered.filter(n => n.verdict === 'clean');
   const flagged = filtered.filter(n => n.verdict === 'flagged');
-  // Clone partner is resolved against the FULL set, so a filtered-out partner
-  // is still reachable from Compare.
-  const partnerOf = note => note.clonePartnerEid ? notes.find(x => x.eid === note.clonePartnerEid) : null;
+  // Clone partner is resolved against the note's own FULL list, so a filtered-out
+  // partner is still reachable from Compare, and a pending note is only ever
+  // paired with another pending one (Compare can sign or reopen both).
+  const listOf = note => (note.status === 'pending' ? notes : note.status === 'reopened' ? reopened : signed) || [];
+  const partnerOf = note => note.clonePartnerEid ? listOf(note).find(x => x.eid === note.clonePartnerEid) : null;
+  const canAct = note => note?.status === 'pending';
   const selectedFlagged = flagged.filter(n => selected.has(n.eid));
   // Flagged notes whose only-or-main gap is the explicit off-site rationale.
   const offsiteGap = flagged.filter(needsOffsiteRationale);
 
   const filterBar = (
-    <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+    <div className="line" style={{ marginTop: 14 }}>
       <MultiFilter label="Client"  options={clientOpts} selected={fClient} onChange={setFClient} />
       <MultiFilter label="Peer"    options={peerOpts}   selected={fPeer}   onChange={setFPeer} />
       <MultiFilter label="Length"  options={lenOpts}    selected={fLen}    onChange={setFLen} />
       <MultiFilter label="Source"  options={sourceOpts} selected={fSource} onChange={setFSource} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>Date</span>
-        <input type="date" className="form-input" value={dFrom} onChange={e => setDFrom(e.target.value)} style={{ padding: '5px 8px', fontSize: '0.8rem' }} />
+      <div className="line">
+        <span className="sub">Date</span>
+        <input type="date" className="form-input" value={dFrom} onChange={e => setDFrom(e.target.value)} aria-label="From" />
         <span style={{ color: 'var(--gray-400)' }}>–</span>
-        <input type="date" className="form-input" value={dTo} onChange={e => setDTo(e.target.value)} style={{ padding: '5px 8px', fontSize: '0.8rem' }} />
+        <input type="date" className="form-input" value={dTo} onChange={e => setDTo(e.target.value)} aria-label="To" />
       </div>
       {hasFilter ? <button className="btn btn-outline btn-sm" onClick={clearFilters}>Clear filters</button> : null}
       <div style={{ flexBasis: '100%', height: 0 }} />
@@ -2393,28 +2410,25 @@ function QueueTab() {
     setSelected(selected.size === flagged.length ? new Set() : new Set(flagged.map(n => n.eid)));
   }
 
-  // One note row, with the action buttons appropriate to the current view.
+  // One note row. Only a pending note can be acted on.
   function NoteRow({ note, checkbox }) {
     const busy    = busyIds.has(note.eid);
     const partner = partnerOf(note);
     return (
-      <div style={{
-        background: 'white', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)',
-        padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12,
-      }}>
+      <div className={`nrow${checkbox ? ' ck' : ''}`}>
         {checkbox && (
           <input type="checkbox" checked={selected.has(note.eid)} onChange={() => toggleSelect(note.eid)}
-            style={{ width: 15, height: 15, marginTop: 3, flexShrink: 0 }} />
+            aria-label={`Select ${note.patientName}, ${fmtDt(note.visitDatetime)}`} style={{ width: 19, height: 19 }} />
         )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: '0.9rem' }}>{note.patientName}</span>
+        <div>
+          <div className="line">
+            <span className="b">{note.patientName}</span>
             <SourceChip source={note.source} />
             {note.version > 1 && <Chip color="gray">v{note.version}</Chip>}
-            {view === 'archive' && <Chip color={note.status === 'signed' ? 'gray' : 'blue'}>{note.status}</Chip>}
+            {(found || !['pending', 'reopened'].includes(note.status)) && <Chip color={note.status === 'signed' ? 'gray' : 'blue'}>{STATUS_WORD[note.status] || note.status}</Chip>}
             {note.awaitingReview && <Chip color="blue">not AI-reviewed yet</Chip>}
           </div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--gray-500)', margin: '2px 0 6px' }}>
+          <div className="sub" style={{ margin: '2px 0 6px' }}>
             {note.peerName} · {fmtDt(note.visitDatetime)}
           </div>
           {/* Separate chips per track — mechanical, duplicate, AI. Never merged. */}
@@ -2427,27 +2441,28 @@ function QueueTab() {
             <CrmApprovedChip note={note} />
             <AiDecisionChip decision={note.aiDecision} />
             <OffsiteChip offsite={note.offsite} />
+            <BotChip note={note} />
           </div>
-          {note.reopenReason && view === 'reopened' && (
-            <div style={{ fontSize: '0.78rem', color: '#9a3412', marginTop: 4 }}><strong>Reopen reason:</strong> {note.reopenReason}</div>
+          {note.reopenReason && note.status === 'reopened' && (
+            <div style={{ color: '#9a3412', marginTop: 4 }}><strong>Reopen reason:</strong> {note.reopenReason}</div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 260 }}>
+        <div className="acts">
           {partner && <button className="btn btn-outline btn-xs" onClick={() => setCompareModal({ a: note, b: partner })}>Compare</button>}
           {note.version > 1 && <button className="btn btn-outline btn-xs" onClick={() => openVersions(note.eid)}>Versions</button>}
           <button className="btn btn-outline btn-xs" onClick={() => setNoteModal(note)}>Read</button>
-          {view === 'queue' && note.verdict === 'flagged' && (
+          {canAct(note) && note.verdict === 'flagged' && (
             <button className="btn btn-outline btn-xs" onClick={() => rejudge(note)} disabled={rejudgingId === note.id}>
               {rejudgingId === note.id ? '…' : 'Re-judge'}
             </button>
           )}
-          {view === 'queue' && (
+          {canAct(note) && (
             <button className="btn btn-outline btn-xs"
               onClick={() => setReopenCtx({ title: `Reopen ${note.patientName}'s Note`, notes: [{ note, partner }] })}>
               Reopen
             </button>
           )}
-          {view === 'queue' && (
+          {canAct(note) && (
             <button className="btn btn-gold btn-xs" onClick={() => signNotes([note], note.source === 'crm' ? 'Approve' : 'Sign')} disabled={busy}>
               {busy ? '…' : note.source === 'crm' ? 'Approve' : 'Sign'}
             </button>
@@ -2457,171 +2472,106 @@ function QueueTab() {
     );
   }
 
+  const grouped = (list, checkbox = false) => (
+    <div style={{ marginTop: groupMode === 'none' ? 0 : 14 }}>
+      <GroupedNotes notes={list} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
+        renderNote={note => <React.Fragment key={note.id}>{NoteRow({ note, checkbox })}</React.Fragment>} />
+    </div>
+  );
+  const nothing = text => <p className="empty">{hasFilter ? 'No notes match the filters.' : text}</p>;
+  const sentBack = (reopened || []).filter(passes), archive = (signed || []).filter(passes);
+  const results = found ? found.notes.filter(passes) : [];
+
   return (
-    <div>
-      {/* View tabs + pull */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {VIEWS.map(([key, label]) => (
-            <button key={key} onClick={() => setView(key)} style={{
-              background: view === key ? 'var(--navy)' : 'white',
-              color: view === key ? 'white' : 'var(--gray-600)',
-              border: '1px solid var(--gray-200)', borderRadius: 999, cursor: 'pointer',
-              padding: '6px 16px', fontSize: '0.8rem', fontWeight: 600,
-            }}>{label}</button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, justifyContent: 'flex-end', minWidth: 200 }}>
-          {(pulling || batching) && progress && (
-            <div style={{ flex: 1, maxWidth: 280 }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--gray-600)', marginBottom: 4 }}>{progress.msg}</div>
-              <ProgressBar pct={progress.pct} />
-            </div>
-          )}
-          <button className="btn btn-outline btn-sm" onClick={() => setDatePicker(true)} disabled={pulling || batching} style={{ whiteSpace: 'nowrap' }}>
-            📅 Pick dates
-          </button>
-          <button className="btn btn-gold btn-sm" onClick={() => startPull()} disabled={pulling || batching} style={{ whiteSpace: 'nowrap' }}>
-            {pulling ? 'Pulling…' : '⟳ Pull new notes'}
+    <div className="pz">
+      <div className="head">
+        <h1>Notes</h1>
+        <div className="line">
+          <button className="btn" onClick={() => setDatePicker(true)} disabled={pulling || batching}>Pick dates</button>
+          <button className="btn btn-gold" onClick={() => startPull()} disabled={pulling || batching}>
+            {pulling ? 'Pulling…' : 'Pull new notes'}
           </button>
         </div>
       </div>
+      {(pulling || batching) && progress && (
+        <div className="note t" role="status"><p style={{ marginBottom: 6 }}>{progress.msg}</p><ProgressBar pct={progress.pct} /></div>
+      )}
 
-      {loading ? (
-        <div style={{ padding: 40, color: 'var(--gray-400)', textAlign: 'center' }}>Loading…</div>
-      ) : view === 'queue' ? (
-        <div>
-          {filterBar}
-          <div style={{ display: 'flex', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
-            <StatTile label="Waiting · AI review" val={awaiting.length} color="#1d4ed8" />
-            <StatTile label="Clean · ready to sign" val={clean.length} color="#16a34a" />
-            <StatTile label="Flagged · needs review" val={flagged.length} color="#dc2626" />
-          </div>
+      <form className="line" style={{ marginTop: 16 }} onSubmit={e => { e.preventDefault(); setQuery(search.trim()); }}>
+        <input className="form-input" value={search} onChange={e => setSearch(e.target.value)} aria-label="Find any note"
+          placeholder="Find any note: client, peer or words in it" style={{ flex: '1 1 260px', maxWidth: 460 }} />
+        <button className="btn" type="submit">Search</button>
+        {query && <button className="btn" type="button" onClick={() => { setSearch(''); setQuery(''); }}>Clear</button>}
+        <button className="btn" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)}>Filters{hasFilter ? ' (on)' : ''}</button>
+      </form>
+      {(filtersOpen || !!hasFilter) && filterBar}
 
-          {notes.length === 0 && (
-            <div style={{ background: '#f8fafc', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', padding: '24px', textAlign: 'center', color: 'var(--gray-500)', fontSize: '0.88rem' }}>
-              Queue is empty. Hit <strong>Pull new notes</strong> to fetch from InSync.
-            </div>
-          )}
-          {notes.length > 0 && filtered.length === 0 && (
-            <div style={{ background: '#f8fafc', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', padding: '24px', textAlign: 'center', color: 'var(--gray-500)', fontSize: '0.88rem' }}>
-              No notes match the filters. <button className="btn btn-outline btn-xs" onClick={clearFilters} style={{ marginLeft: 6 }}>Clear filters</button>
-            </div>
-          )}
+      {query ? (
+        <Section title={found ? `Found ${results.length} for “${query}”` : 'Searching…'}>
+          {found?.more && <p className="sub" style={{ marginTop: 10 }}>Showing the newest 300 matches. Add another word to narrow it.</p>}
+          {found && (results.length ? grouped(results) : nothing('No note matches that.'))}
+        </Section>
+      ) : loading ? <p className="empty">Loading…</p> : (
+        <>
+          {/* Flagged queue */}
+          <Section title={`Left for me (${flagged.length})`} open={!!open.mine} onToggle={() => toggle('mine')} actions={flagged.length > 0 && (
+            <>
+              <label className="line" style={{ cursor: 'pointer' }}>
+                <input type="checkbox" checked={selected.size === flagged.length} onChange={toggleAll} style={{ width: 19, height: 19 }} />All
+              </label>
+              {/* One click to select every note the AI says is missing an
+                  off-site rationale — the common bulk case. */}
+              {offsiteGap.length > 0 && (
+                <button className="btn wrap" onClick={() => setSelected(new Set(offsiteGap.map(n => n.eid)))}
+                  title="Select every flagged note whose AI review says the off-site rationale is missing or too general">
+                  Select missing off-site rationale ({offsiteGap.length})
+                </button>
+              )}
+              {selectedFlagged.length > 0 && (
+                <>
+                  <button className="btn btn-gold" disabled={busyIds.size > 0}
+                    onClick={() => setReopenCtx({
+                      title: `Reopen ${selectedFlagged.length} Note${selectedFlagged.length > 1 ? 's' : ''}`,
+                      notes: selectedFlagged.map(note => ({ note, partner: partnerOf(note) })),
+                    })}>
+                    Reopen selected ({selectedFlagged.length})
+                  </button>
+                  <button className="btn" onClick={() => signNotes(selectedFlagged, `Sign selected (${selectedFlagged.length})`)} disabled={busyIds.size > 0}>
+                    Sign selected ({selectedFlagged.length})
+                  </button>
+                </>
+              )}
+            </>
+          )}>
+            {flagged.length ? grouped(flagged, true) : nothing('Nothing needs you.')}
+          </Section>
+
+          {/* Clean stack */}
+          <Section title={`Clean, ready to sign (${clean.length})`} open={!!open.clean} onToggle={() => toggle('clean')} actions={clean.length > 0 && (
+            <button className="btn btn-gold" onClick={signClean} disabled={busyIds.size > 0}>Bulk sign all ({clean.length})</button>
+          )}>
+            {clean.length ? grouped(clean) : nothing('None right now.')}
+          </Section>
 
           {/* Waiting for the AI — reviewed in batches, oldest first, so each
               batch is judged by what the Reviewer's calls on the last one taught. */}
-          {awaiting.length > 0 && (
-            <div style={{ marginBottom: 24, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 'var(--radius)', padding: '14px 18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <button onClick={() => setShowAwaiting(s => !s)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 700, color: '#1d4ed8', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {showAwaiting ? '▾' : '▸'} Waiting for AI review ({awaiting.length}) · oldest first
-                </button>
-                <button className="btn btn-gold btn-sm" onClick={() => startBatch(10)} disabled={batching || pulling}>
-                  {batching ? 'Reviewing…' : `Review next ${Math.min(10, awaiting.length)}`}
-                </button>
-              </div>
-              {showAwaiting && (
-                <div style={{ marginTop: 12 }}>
-                  <GroupedNotes notes={awaiting} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
-                    renderNote={note => <NoteRow key={note.id} note={note} />} />
-                </div>
-              )}
-            </div>
-          )}
+          <Section title={`Waiting for AI (${awaiting.length})`} open={!!open.ai} onToggle={() => toggle('ai')} actions={awaiting.length > 0 && (
+            <button className="btn btn-gold" onClick={() => startBatch(10)} disabled={batching || pulling}>
+              {batching ? 'Reviewing…' : `Review next ${Math.min(10, awaiting.length)}`}
+            </button>
+          )}>
+            {awaiting.length ? grouped(awaiting) : nothing('None. Pull new notes to fetch from InSync.')}
+          </Section>
 
-          {/* Clean stack */}
-          {clean.length > 0 && (
-            <div style={{ marginBottom: 24, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 'var(--radius)', padding: '14px 18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <button onClick={() => setShowClean(s => !s)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 700, color: '#15803d', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {showClean ? '▾' : '▸'} Clean stack — ready to sign ({clean.length})
-                </button>
-                <button className="btn btn-gold btn-sm" onClick={signClean} disabled={busyIds.size > 0}>
-                  Bulk sign all ({clean.length})
-                </button>
-              </div>
-              {showClean && (
-                <div style={{ marginTop: 12 }}>
-                  <GroupedNotes notes={clean} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
-                    renderNote={note => <NoteRow key={note.id} note={note} />} />
-                </div>
-              )}
-            </div>
-          )}
+          <Section title={`Sent back, waiting on peer${reopened ? ` (${sentBack.length})` : ''}`} open={!!open.back} onToggle={() => toggle('back')}>
+            {!reopened ? <p className="empty">Loading…</p> : sentBack.length ? grouped(sentBack) : nothing('Nothing waiting on a peer.')}
+          </Section>
 
-          {/* Flagged queue */}
-          {flagged.length > 0 && (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <h4 style={{ margin: 0, fontWeight: 700, color: 'var(--navy)', fontSize: '0.9rem' }}>Needs review ({flagged.length})</h4>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', color: 'var(--gray-600)', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={flagged.length > 0 && selected.size === flagged.length} onChange={toggleAll} style={{ width: 14, height: 14 }} />
-                    All
-                  </label>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {/* One click to select every note the AI says is missing an
-                      off-site rationale — the common bulk case. */}
-                  {offsiteGap.length > 0 && (
-                    <button className="btn btn-outline btn-sm"
-                      onClick={() => setSelected(new Set(offsiteGap.map(n => n.eid)))}
-                      title="Select every flagged note whose AI review says the off-site rationale is missing or too general">
-                      Select missing off-site rationale ({offsiteGap.length})
-                    </button>
-                  )}
-                  {selectedFlagged.length > 0 && (
-                    <>
-                      <button className="btn btn-gold btn-sm" disabled={busyIds.size > 0}
-                        onClick={() => setReopenCtx({
-                          title: `Reopen ${selectedFlagged.length} Note${selectedFlagged.length > 1 ? 's' : ''}`,
-                          notes: selectedFlagged.map(note => ({ note, partner: partnerOf(note) })),
-                        })}>
-                        Reopen selected ({selectedFlagged.length})
-                      </button>
-                      <button className="btn btn-outline btn-sm" onClick={() => signNotes(selectedFlagged, `Sign selected (${selectedFlagged.length})`)} disabled={busyIds.size > 0}>
-                        Sign selected ({selectedFlagged.length})
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-              <GroupedNotes notes={flagged} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
-                renderNote={note => <NoteRow key={note.id} note={note} checkbox />} />
-            </div>
-          )}
-        </div>
-      ) : view === 'reopened' ? (
-        <div>
-          {filterBar}
-          {filtered.length === 0 ? (
-            <div style={{ padding: 30, color: 'var(--gray-400)', textAlign: 'center', fontSize: '0.88rem' }}>
-              {notes.length === 0 ? 'Nothing waiting on a peer.' : 'No notes match the filters.'}
-            </div>
-          ) : (
-            <GroupedNotes notes={filtered} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
-              renderNote={note => <NoteRow key={note.id} note={note} />} />
-          )}
-        </div>
-      ) : (
-        <div>
-          <form onSubmit={e => { e.preventDefault(); setQuery(search.trim()); }} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            <input className="form-input" value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Search archive by client or peer name…" style={{ flex: 1, maxWidth: 360 }} />
-            <button className="btn btn-outline btn-sm" type="submit">Search</button>
-            {query && <button className="btn btn-outline btn-sm" type="button" onClick={() => { setSearch(''); setQuery(''); }}>Clear</button>}
-          </form>
-          {filterBar}
-          {filtered.length === 0 ? (
-            <div style={{ padding: 30, color: 'var(--gray-400)', textAlign: 'center', fontSize: '0.88rem' }}>
-              {notes.length === 0 ? (query ? 'No matches.' : 'No signed notes yet.') : 'No notes match the filters.'}
-            </div>
-          ) : (
-            <GroupedNotes notes={filtered} mode={groupMode} collapsed={collapsed} onToggle={toggleGroup}
-              renderNote={note => <NoteRow key={note.id} note={note} />} />
-          )}
-        </div>
+          <Section title={`Signed${signed ? ` (${archive.length})` : ''}`} open={!!open.signed} onToggle={() => toggle('signed')}>
+            {signed && signed.length === 500 && <p className="sub" style={{ marginTop: 10 }}>The newest 500. Search above to find older ones.</p>}
+            {!signed ? <p className="empty">Loading…</p> : archive.length ? grouped(archive) : nothing('No signed notes yet.')}
+          </Section>
+        </>
       )}
 
       {datePicker && (
@@ -2631,7 +2581,7 @@ function QueueTab() {
       <NoteModal
         note={noteModal}
         onClose={() => setNoteModal(null)}
-        canAct={view === 'queue'}
+        canAct={canAct(noteModal)}
         busy={noteModal ? busyIds.has(noteModal.eid) : false}
         onSign={hr => { const n = noteModal; setNoteModal(null); signNotes([n], n.source === 'crm' ? 'Approve' : 'Sign', { [n.eid]: hr }); }}
         onReopen={(hr, reason) => {
@@ -2647,7 +2597,7 @@ function QueueTab() {
               {partner && (
                 <button className="btn btn-outline btn-sm" onClick={() => { setNoteModal(null); setCompareModal({ a: n, b: partner }); }}>Compare</button>
               )}
-              {view === 'queue' && n.verdict === 'flagged' && (
+              {canAct(n) && n.verdict === 'flagged' && (
                 <button className="btn btn-outline btn-sm" onClick={() => { rejudge(n); setNoteModal(null); }} disabled={rejudgingId === n.id}>
                   {rejudgingId === n.id ? '…' : 'Re-judge'}
                 </button>
@@ -2658,43 +2608,11 @@ function QueueTab() {
       <CompareModal
         pair={compareModal}
         onClose={() => setCompareModal(null)}
-        onReopen={view === 'queue' ? (ctx => { setCompareModal(null); setReopenCtx(ctx); }) : undefined}
-        onSign={view === 'queue' ? (list => { setCompareModal(null); signNotes(list, 'Sign'); }) : undefined}
-        onDupeDecision={view === 'queue' ? setDupeDecision : undefined} />
+        onReopen={canAct(compareModal?.a) ? (ctx => { setCompareModal(null); setReopenCtx(ctx); }) : undefined}
+        onSign={canAct(compareModal?.a) ? (list => { setCompareModal(null); signNotes(list, 'Sign'); }) : undefined}
+        onDupeDecision={canAct(compareModal?.a) ? setDupeDecision : undefined} />
       <VersionsModal versions={versionsModal} onClose={() => setVersionsModal(null)} />
       <ReopenModal ctx={reopenCtx} onClose={() => setReopenCtx(null)} onDone={() => { setReopenCtx(null); load(); }} />
-    </div>
-  );
-}
-
-// ── PSCoSignPage ──────────────────────────────────────────────────────────────
-
-export default function PSCoSignPage() {
-  const [tab, setTab] = useState('queue');
-  // Settings is admin-only; ps_cosign accounts get the Queue and nothing else,
-  // so for them the tab strip collapses to a single tab and is hidden.
-  const { profile } = useAuth();
-  const isAdmin = profile?.role === 'admin';
-  const tabs = isAdmin ? [['queue', 'Queue'], ['settings', 'Settings']] : [['queue', 'Queue']];
-
-  return (
-    <div style={{ padding: '24px 32px', maxWidth: 1000, margin: '0 auto' }}>
-      <h2 style={{ margin: '0 0 20px', fontSize: '1.15rem', fontWeight: 700, color: 'var(--navy)' }}>Co-Sign Review</h2>
-
-      {/* Sub-tabs */}
-      <div style={{ display: tabs.length > 1 ? 'flex' : 'none', gap: 0, marginBottom: 28, borderBottom: '2px solid var(--gray-100)' }}>
-        {tabs.map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)} style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            padding: '8px 20px', fontSize: '0.85rem', fontWeight: tab === key ? 700 : 400,
-            color: tab === key ? 'var(--navy)' : 'var(--gray-400)',
-            borderBottom: tab === key ? '2px solid var(--navy)' : '2px solid transparent',
-            marginBottom: -2, transition: 'color 0.15s',
-          }}>{label}</button>
-        ))}
-      </div>
-
-      {tab === 'settings' && isAdmin ? <SettingsTab /> : <QueueTab />}
     </div>
   );
 }

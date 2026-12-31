@@ -312,6 +312,8 @@ function psNoteView(row) {
     awaitingReview: row.status === 'pending' && row.ai_verdict == null,
     // The Reviewer's recorded calls on this note's AI issues (utils/psLearning.js).
     humanReview: f.human_review || null,
+    // Set when the notes bot signed or reopened it (routes/notesBot.js).
+    botAction: f.bot_action || null,
     ingestedAt: row.ingested_at, actionedAt: row.actioned_at,
   };
 }
@@ -926,7 +928,7 @@ router.delete('/caseload/periods/:id', requireAuth, async (req, res) => {
 router.get('/caseload/known-peers', requireAuth, async (req, res) => {
   try {
     const { data, error } = await supabase
-      .from('ps_peers').select('airtable_id, peer_name, status, cohort').order('peer_name');
+      .from('ps_peers').select('airtable_id, peer_name, status, cohort, phone').order('peer_name');
     if (error) throw new Error(error.message);
     res.json(data);
   } catch (err) {
@@ -1037,3 +1039,4 @@ router.post('/caseload/cron', async (req, res) => {
 
 module.exports = router;
 module.exports.composeSuggestedReopenMessage = composeSuggestedReopenMessage;
+module.exports.psNoteView = psNoteView;

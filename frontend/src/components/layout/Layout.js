@@ -3,9 +3,11 @@ import { Outlet, NavLink, Navigate, useNavigate, useLocation } from 'react-route
 import { useAuth } from '../../context/AuthContext';
 import { SECTIONS, sectionForPath, rememberSection, rememberedSection } from './sections';
 import NavIcon from './NavIcon';
+import { api } from '../../utils/api';
 
 // Each section's sidebar: groups of [address, icon, label, options].
-// Options: `end` matches that address only, `admin` / `coSign` limit who sees it.
+// Options: `end` matches that address only (plus anything under `also`), `admin` / `coSign`
+// limit who sees it, `count` shows a number, `tab` also puts it in the phone's bottom bar.
 // Hiding a link is a courtesy; the routes and the server enforce access.
 const NAV = {
   ritzoini: [
@@ -42,10 +44,13 @@ const NAV = {
     ]],
   ],
   'peer-sup': [
-    ['Work', [
-      ['/ps/cosign', 'pen',      'Co-Sign Review', { coSign: true }],
-      ['/ps',        'person',   'Peer Management', { end: true }],
-      ['/calendar',  'calendar', 'Calendar'],
+    [null, [
+      ['/ps',          'person',   'Peers',    { end: true, also: ['/ps/peer/', '/ps/client/'], tab: true }],
+      ['/ps/cosign',   'pen',      'Notes',    { coSign: true, count: 'forMe', tab: true }],
+      ['/ps/numbers',  'chart',    'Numbers',  { coSign: true, tab: true }],
+      ['/ps/payroll',  'money',    'Payroll',  { admin: true, tab: true }],
+      ['/calendar',    'calendar', 'Calendar'],
+      ['/ps/settings', 'gear',     'Settings', { admin: true }],
     ]],
   ],
   'second-co': [],
@@ -73,6 +78,14 @@ export default function Layout() {
     cameFrom.current = section;
     rememberSection(section);
   }, [section]);
+
+  // How many notes are left for me, beside Notes in the Peers menu.
+  const [forMe, setForMe] = useState(0);
+  const wantsCount = section === 'peer-sup' && profile?.ps_payroll_only !== true
+    && (profile?.role === 'admin' || profile?.ps_cosign === true);
+  useEffect(() => {
+    if (wantsCount) api.get('/ps/overview/counts').then(c => setForMe(c.for_me)).catch(() => {});
+  }, [wantsCount, pathname]);
 
   // Payroll-only accounts live entirely on /ps. Any other path bounces back.
   const payrollOnly = profile?.ps_payroll_only === true;
@@ -111,6 +124,14 @@ export default function Layout() {
   const groups = nav
     .map(([title, links]) => [title, links.filter(l => canSee(l[3]))])
     .filter(([, links]) => links.length);
+  const link = ([to, icon, label, opts], cls) => (
+    <NavLink key={to} to={to} end={!!opts?.end}
+      className={({ isActive }) => `${cls}${isActive || opts?.also?.some(p => pathname.startsWith(p)) ? ' active' : ''}`}>
+      <NavIcon name={icon} /> {label}
+      {opts?.count === 'forMe' && forMe > 0 && <span className="nav-count" aria-label={`${forMe} left for me`}>{forMe}</span>}
+    </NavLink>
+  );
+  const tabs = groups.flatMap(([, links]) => links).filter(l => l[3]?.tab);
 
   return (
     <div className="layout" data-section={section}>
@@ -141,12 +162,7 @@ export default function Layout() {
             {groups.map(([title, links]) => (
               <div className="nav-group" key={title || 'only'}>
                 {title && <div className="nav-group-title">{title}</div>}
-                {links.map(([to, icon, label, opts]) => (
-                  <NavLink key={to} to={to} end={!!opts?.end}
-                    className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
-                    <NavIcon name={icon} /> {label}
-                  </NavLink>
-                ))}
+                {links.map(l => link(l, 'nav-link'))}
               </div>
             ))}
           </nav>
@@ -167,6 +183,7 @@ export default function Layout() {
       <main className="main-content">
         <Outlet />
       </main>
+      {tabs.length > 1 && <nav className="bottom-tabs" aria-label="Peers" onClick={closeNav}>{tabs.map(l => link(l, 'tab'))}</nav>}
     </div>
   );
 }

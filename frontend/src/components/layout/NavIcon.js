@@ -12,6 +12,8 @@ const PATHS = {
   pen:         'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
   phone:       'M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a1 1 0 01-1 1A16 16 0 014 5a1 1 0 011-1z',
   note:        'M6 3h9l4 4v14H6zM9 11h7M9 15h7',
+  chart:       'M4 20h16M7 16v-5M12 16V5M17 16v-8',
+  gear:        'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   inbox:       'M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5',
 };
 

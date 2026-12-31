@@ -27,6 +27,7 @@ const { matchName, normalizeName } = require('./portalMatch');
 const { easternToUtc } = require('./easternTime');
 const { nyDate } = require('./workHours');
 const { isBusinessDay } = require('./publicHolidays');
+const { dueDate, daysLate } = require('./businessDays');
 
 const LOOKBACK_DAYS = 30;
 const CACHE_MS = 10 * 60 * 1000;
@@ -246,6 +247,7 @@ async function buildReport(supervisorId, now = new Date()) {
         type: (text.match(/\([^,]*,\s*(.*)\)\s*$/) || [])[1] || '',
         date: iso, start_minutes: start, state,
         hours: Math.floor(businessHours(ended, now)),
+        due: dueDate(iso), late: today > dueDate(iso), days_late: daysLate(dueDate(iso), today),
       });
     }
   };
@@ -284,13 +286,19 @@ async function buildReport(supervisorId, now = new Date()) {
 }
 
 let cache = null;     // { at, supervisorId, promise }
+let lastPeers = [];   // from the last report that worked: whose calendar is whose
 function getReport(supervisorId, { fresh = false } = {}) {
   if (!fresh && cache && cache.supervisorId === supervisorId && Date.now() - cache.at < CACHE_MS) return cache.promise;
   const entry = { at: Date.now(), supervisorId, promise: buildReport(supervisorId) };
   cache = entry;
+  entry.promise.then(r => { lastPeers = r.peers; }, () => {});
   entry.promise.catch(() => { if (cache === entry) cache = null; });   // never cache a failure
   return entry.promise;
 }
+
+// { peer_airtable_id: name in InSync }, as far as the last report knew. Never opens InSync.
+const knownInsyncNames = () => Object.fromEntries(
+  lastPeers.filter(p => p.calendar).map(p => [p.peer_airtable_id, p.calendar.name]));
 
 // A person says "this calendar is this peer's" (calendarId null undoes it).
 async function saveLink(peerId, calendarId) {
@@ -306,4 +314,4 @@ async function saveLink(peerId, calendarId) {
   cache = null;
 }
 
-module.exports = { getReport, saveLink, businessHours, bucketOf, missingState, linkCalendars, matchLooseNotes };
+module.exports = { getReport, knownInsyncNames, saveLink, businessHours, bucketOf, missingState, linkCalendars, matchLooseNotes };

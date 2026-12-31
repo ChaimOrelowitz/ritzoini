@@ -74,6 +74,7 @@ app.use('/api/ps',               require('./routes/peerSupervision'));
 app.use('/api/notes-bot/v1',     require('./routes/notesBot'));   // outside AI bot: pull / review / sign / reopen peer notes
 app.use('/api/activity',         require('./routes/activity'));   // admin-only activity log
 app.use('/api/ps/payroll',       require('./routes/psPayroll'));
+app.use('/api/ps/overview',      require('./routes/psOverview'));   // Peers pages: clients, note lookup, Numbers
 app.use('/api/dsc',              require('./routes/dscRecipients'));
 app.use('/api/portal',           require('./routes/portalSessionEdit'));
 app.use('/api/portal',           require('./routes/portalPoc'));

@@ -14,17 +14,13 @@ Ask before every merge to `main`, with computer and phone screenshots. Never han
 
 | Step | Status | Branch |
 |---|---|---|
-| 1. Three sections, three colors | Built, waiting for approval to merge | `peers-overhaul-1-sections` |
-| 2. Restyle the Peers pages | Not started | |
-| 3. Numbers page (`/ps/numbers`) | Not started | |
-| 4. Caseload (`/ps/caseload`), peer notes only | Not started | |
-| 5. Therapy notes (test with one client first) | Not started | |
-| 6. Second company | On hold until asked for | |
+| 1. Three sections, three colors | Built, goes live together with step 2 | `peers-overhaul-1-sections` |
+| 2. New Peers pages: Peers, peer, client, Notes, Numbers, Payroll, Settings | Built, waiting for approval to merge | `peers-overhaul-2-pages` |
+| 3. Therapy notes on the client page (test with one client first) | Not started | |
+| 4. Second company | On hold until asked for | |
 
-**Next:** approval of Step 1, then Step 2 from the latest `main`.
-
-**Open question:** Late Notes counts business *hours*; the owner wants whole business *days*, due by
-the end of the 3rd business day after the session. Separate request on its own branch, not part of a step.
+**Next:** approval to merge step 2 (it contains step 1), then check the Numbers against the owner's
+own scorecard: how many notes have a readable signature date, and which names didn't match.
 
 **Test baseline (2026-12-30, before Step 1):** every backend test file passes except
 `dscContacts` (81 passed, 4 failed, old). `portalPoc` needs `portal_POC/sample_notes.json`,

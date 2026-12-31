@@ -22,7 +22,12 @@ import OOCallsPage from './pages/OOCallsPage';
 import OOCallListPage from './pages/OOCallListPage';
 import OOTranscriptsPage from './pages/OOTranscriptsPage';
 import OOPeerNotesPage from './pages/OOPeerNotesPage';
-import PeerManagementPage from './pages/PeerManagementPage';
+import PeersPage from './pages/peers/PeersPage';
+import PeerPage from './pages/peers/PeerPage';
+import ClientPage from './pages/peers/ClientPage';
+import NumbersPage from './pages/peers/NumbersPage';
+import PayrollPage from './pages/peers/PayrollPage';
+import SettingsPage from './pages/peers/SettingsPage';
 import PSCoSignPage from './pages/PSCoSignPage';
 import PortalPOCPage from './pages/PortalPOCPage';
 import ActivityPage from './pages/ActivityPage';
@@ -95,8 +100,21 @@ export default function App() {
           <Route path="oo/sessions" element={<ComingSoonPage title="One-On-One Sessions" />} />
           <Route path="oo/payments" element={<ComingSoonPage title="One-On-One Payments" />} />
 
-          {/* Peer Management section */}
-          <Route path="ps" element={<PeerManagementPage />} />
+          {/* Peers section */}
+          <Route path="ps" element={<PeersPage />} />
+          <Route path="ps/peer/:id" element={<PeerPage />} />
+          <Route path="ps/client/:pid" element={
+            <PrivateRoute coSignOnly><ClientPage /></PrivateRoute>
+          } />
+          <Route path="ps/numbers" element={
+            <PrivateRoute coSignOnly><NumbersPage /></PrivateRoute>
+          } />
+          <Route path="ps/payroll" element={
+            <PrivateRoute adminOnly><PayrollPage /></PrivateRoute>
+          } />
+          <Route path="ps/settings" element={
+            <PrivateRoute adminOnly><SettingsPage /></PrivateRoute>
+          } />
           <Route path="ps/cosign" element={
             <PrivateRoute coSignOnly><PSCoSignPage /></PrivateRoute>
           } />
