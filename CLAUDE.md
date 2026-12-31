@@ -155,7 +155,7 @@ Rules: a note is due by the end of the 3rd business day after the session (`util
 by the 3rd after the peer signed; weeks run Monday–Sunday; the goal is 90% over 4 weeks; kick-backs are counted
 separately. The signing day is read from the note's own "Electronically Signed … on" line; without one the note
 stays out of the percentages and is shown as such. "Peers told me it's stuck" lives in `activity_log`
-(`area = 'stuck'`). Note authors match a peer only by identical name or confirmed calendar.
+(`area = 'stuck'`). Numbers is answer first: four figures, then who needs attention; tables stay folded. Note authors match a peer only by identical name or confirmed calendar.
 
 ## Late peer notes
 Numbers → **Late right now** (`utils/peerNoteTimeliness.js`, `GET /api/ps/late-notes`):
