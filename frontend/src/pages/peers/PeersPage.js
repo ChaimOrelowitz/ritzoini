@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import useLate, { uncheckedPeers } from './useLate';
 import { AddAssignment, AssignmentTable } from './Assignments';
 import { Meetings, ThisWeek } from './Supervision';
-import { Chevron, cohortOf, day, Empty, isLate, list, plural, Section, short, StatusTag, Table } from './ui';
+import { Chevron, cohortOf, day, Empty, isLate, list, plural, Section, short, StatusTag, Table, Texting } from './ui';
 import PayrollPage from './PayrollPage';
 
 export default function PeersPage() {
@@ -24,6 +24,9 @@ function Peers({ profile }) {
   const [fold, setFold] = useState({});
   const [adding, setAdding] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [texting, setTexting] = useState(null);
+  const loadTexting = useCallback(() => api.get('/ps/caseload/texting').then(setTexting).catch(ex => setTexting({ error: ex.message, peers: {} })), []);
+  useEffect(() => { loadTexting(); }, [loadTexting]);
 
   const load = useCallback(async () => {
     const [caseload, history, known, runs, s] = await Promise.all([
@@ -47,6 +50,7 @@ function Peers({ profile }) {
       if (r.departed?.length) bits.push(`${r.departed.length} left: ${r.departed.map(p => p.name).join(', ')}`);
       alert(bits.length ? bits.join('\n') : `No changes. ${r.peers_seen} peers on caseload.`);
       await load();
+      loadTexting();
       if (canNotes) reloadLate(true);
     } catch (ex) { alert(ex.message); }
     finally { setSyncing(false); }
@@ -93,6 +97,9 @@ function Peers({ profile }) {
               </>}
         </p>
       )}
+      {texting && !texting.column && <p className="note">{texting.error ? `Couldn’t read who has texting from Airtable: ${texting.error}`
+        : texting.candidates?.length > 1 ? `Airtable has more than one texting column, so I didn’t guess: ${texting.candidates.join(', ')}.`
+        : 'I couldn’t find a texting column on the Peers table in Airtable.'}</p>}
       {clients?.error && <p className="note r">Couldn’t read the clients: {clients.error}</p>}
 
       {!d.caseload.length && <Empty>No peers on your caseload yet. Try “Sync from Airtable”.</Empty>}
@@ -100,7 +107,7 @@ function Peers({ profile }) {
         const rows = d.caseload.filter(p => cohortOf(p.cohort) === c).sort((a, b) => String(a.peer_name).localeCompare(String(b.peer_name)));
         return (
           <Section key={c || 'none'} title={`${c ? `Cohort ${c}` : 'No cohort'} (${rows.length})`}>
-            {rows.map(p => <PeerRow key={p.period_id} p={p} canNotes={canNotes} open={open.has(p.peer_airtable_id)} toggle={() => toggle(p.peer_airtable_id)}
+            {rows.map(p => <PeerRow key={p.period_id} p={p} texting={texting} canNotes={canNotes} open={open.has(p.peer_airtable_id)} toggle={() => toggle(p.peer_airtable_id)}
               info={clients && (clients.peers[p.peer_airtable_id] || { clients: [], to_review: 0 })}
               late={late.data ? lateRows.filter(s => s.peer_airtable_id === p.peer_airtable_id) : null} />)}
           </Section>
@@ -126,7 +133,7 @@ function Peers({ profile }) {
   );
 }
 
-function PeerRow({ p, info, late, open, toggle, canNotes }) {
+function PeerRow({ p, texting, info, late, open, toggle, canNotes }) {
   const n = info?.clients.length;
   const lateFor = c => (late || []).filter(s => s.client === c.name).length;
   return (
@@ -136,7 +143,7 @@ function PeerRow({ p, info, late, open, toggle, canNotes }) {
         <span className="b">{p.peer_name}</span>
         <span><StatusTag status={p.status} /></span>
         <span>{canNotes && (info ? plural(n, 'client') : '…')}</span>
-        <span>{p.phone || ''}</span>
+        <span>{p.phone || ''}<span className="tx"><Texting info={texting} id={p.peer_airtable_id} /></span></span>
         <span>{late && (late.length ? <span className="red">{plural(late.length, 'note')} late</span> : <span className="sub">none late</span>)}</span>
         <span>{info && (info.to_review ? `${info.to_review} to sign` : '')}</span>
       </button>

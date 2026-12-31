@@ -54,6 +54,7 @@
 
 .pz .peer { border-bottom: 1px solid var(--line); }
 .pz .pb { display: grid; grid-template-columns: 14px minmax(0,1.5fr) 100px 90px 140px minmax(0,1.1fr) minmax(0,1fr); gap: 4px 16px; width: 100%; background: none; color: inherit; font-size: 15px; text-align: left; padding: 15px 0; align-items: center; }
+.pz .pb .tx { display: block; }
 .pz .pb:hover, .pz .pb.open { color: var(--section); }
 .pz .pd { padding: 2px 0 22px 30px; }
 .pz .cr { display: grid; grid-template-columns: minmax(0,1.1fr) 70px minmax(0,1.6fr) minmax(0,1.3fr) 14px; gap: 4px 16px; border-top: 1px solid var(--line); padding: 12px 0; align-items: center; }

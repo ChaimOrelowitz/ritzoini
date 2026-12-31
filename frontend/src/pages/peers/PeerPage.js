@@ -8,7 +8,7 @@ import { AssignmentTable } from './Assignments';
 import NoteList from './NoteList';
 import { ClientRow } from './PeersPage';
 import { dated, GOAL, last4, pct, show } from './scorecard';
-import { cohortOf, Empty, full, isLate, list, plural, Section, StatusTag } from './ui';
+import { cohortOf, Empty, full, isLate, list, plural, Section, StatusTag, Texting } from './ui';
 
 export default function PeerPage() {
   const { id } = useParams();
@@ -19,6 +19,8 @@ export default function PeerPage() {
   const [days, setDays] = useState(90);
   const [numbers, setNumbers] = useState(null);
   const [late] = useLate(canNotes);
+  const [texting, setTexting] = useState(null);
+  useEffect(() => { api.get('/ps/caseload/texting').then(setTexting).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     const [caseload, history, known] = await Promise.all([api.get('/ps/caseload').catch(() => []), api.get('/ps/caseload/history').catch(() => []), api.get('/ps/caseload/known-peers').catch(() => [])]);
@@ -54,6 +56,7 @@ export default function PeerPage() {
       <dl className="dl">
         <div><dt>Cohort</dt><dd>{cohortOf(now?.cohort || known?.cohort) || '—'}</dd></div>
         <div><dt>Phone</dt><dd>{phone ? <a href={`tel:${phone}`}>{phone}</a> : '—'}</dd></div>
+        {texting?.column && id in texting.peers && <div><dt>Texting</dt><dd><Texting info={texting} id={id} /></dd></div>}
         {now && <div><dt>Email</dt><dd>{now.email ? <a href={`mailto:${now.email}`}>{now.email}</a> : '—'}</dd></div>}
         <div><dt>{now ? 'On my caseload since' : 'Left my caseload'}</dt><dd>{full(now ? now.entered_on : stints[0]?.left_on)}</dd></div>
         {now && <div><dt>Last supervision</dt><dd>{full(now.last_supervision)}</dd></div>}

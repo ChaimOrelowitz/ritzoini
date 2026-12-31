@@ -23,12 +23,12 @@ const PEER_FIELDS = [
   'Last Supervision',
 ];
 
-async function call(path, params = []) {
+async function call(path, params = [], root = `${API}/${BASE}`) {
   if (!KEY)  throw new Error('AIRTABLE_API_KEY is not set');
   if (!BASE) throw new Error('AIRTABLE_PEER_BASE_ID is not set');
 
   const qs  = params.length ? `?${params.join('&')}` : '';
-  const res = await fetch(`${API}/${BASE}/${path}${qs}`, {
+  const res = await fetch(`${root}/${path}${qs}`, {
     headers: { Authorization: `Bearer ${KEY}` },
   });
   const body = await res.json();
@@ -84,6 +84,38 @@ async function fetchPeers(peerIds) {
     phone:            r.fields['Peer Phone'] || null,
     last_supervision: r.fields['Last Supervision'] || null,
   }));
+}
+
+// Which column on the Peers table says whether a peer has texting. It is found by name, so it
+// is read on its own: a renamed or missing column can't break the caseload sync.
+const TEXT_TYPES = ['checkbox', 'singleSelect', 'multipleSelects', 'singleLineText', 'formula', 'multipleLookupValues', 'rollup'];
+function pickTextingField(fields) {
+  const named = re => (fields || []).filter(f => TEXT_TYPES.includes(f.type) && re.test(f.name));
+  const texting = named(/\btexting\b/i), any = named(/\b(text|texts|texting|sms)\b/i);
+  const pick = texting.length === 1 ? texting[0] : any.length === 1 ? any[0] : null;
+  return { field: pick, candidates: any.map(f => f.name) };
+}
+
+// 'Yes', 'No', the column's own words, or null when it is blank.
+function textingValue(raw, type) {
+  if (type === 'checkbox') return raw === true ? 'Yes' : 'No';
+  const v = (Array.isArray(raw) ? raw : [raw]).filter(x => x !== null && x !== undefined && x !== '').map(String).join(', ').trim();
+  if (!v) return null;
+  return /^(yes|y|true)$/i.test(v) ? 'Yes' : /^(no|n|false|none)$/i.test(v) ? 'No' : v;
+}
+
+async function fetchTexting(supervisorId) {
+  const { tables } = await call('tables', [], `${API}/meta/bases/${BASE}`);
+  const { field, candidates } = pickTextingField((tables || []).find(t => t.id === TABLES.peers)?.fields);
+  if (!field) return { column: null, candidates, peers: {} };
+  const { peerIds } = await fetchCaseloadPeerIds(supervisorId);
+  const peers = {};
+  for (let i = 0; i < peerIds.length; i += 50) {
+    const formula = `OR(${peerIds.slice(i, i + 50).map(id => `RECORD_ID()='${id}'`).join(',')})`;
+    const page = await call(TABLES.peers, [`filterByFormula=${encodeURIComponent(formula)}`, 'pageSize=50', `fields[]=${encodeURIComponent(field.name)}`]);
+    for (const r of page.records || []) peers[r.id] = textingValue(r.fields?.[field.name], field.type);
+  }
+  return { column: field.name, candidates, peers };
 }
 
 // The supervisor's recurring supervision slots (their "Supervision Schedule"
@@ -164,7 +196,7 @@ async function fetchSupervisionSessions(supervisorId, { limit = 100 } = {}) {
 }
 
 module.exports = {
-  fetchCaseloadPeerIds, fetchPeers,
+  fetchCaseloadPeerIds, fetchPeers, fetchTexting, pickTextingField, textingValue,
   fetchSupervisionSchedule, fetchSupervisionSessions,
   TABLES,
 };

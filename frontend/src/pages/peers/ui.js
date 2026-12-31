@@ -76,3 +76,11 @@ export function Modal({ title, subtitle, children, onClose, width = 420 }) {
     </div>
   );
 }
+
+// Whether a peer has texting, from Airtable. Blank there is said, not hidden.
+export function Texting({ info, id }) {
+  if (!info?.column || !(id in info.peers)) return null;
+  const v = info.peers[id];
+  return v === 'Yes' ? <span className="grn">Texts</span> : v === 'No' ? <span className="amb">No texting</span>
+    : <span className="sub">{v ? `Texting: ${v}` : 'Texting not filled in'}</span>;
+}

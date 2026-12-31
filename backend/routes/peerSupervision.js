@@ -21,7 +21,7 @@ function requireCrmEnabled(req, res, next) {
 }
 const { syncCaseload, logFailure } = require('../utils/caseloadSync');
 const { getReport, saveLink } = require('../utils/peerNoteTimeliness');
-const { fetchSupervisionSchedule, fetchSupervisionSessions } = require('../utils/airtable');
+const { fetchSupervisionSchedule, fetchSupervisionSessions, fetchTexting } = require('../utils/airtable');
 
 // ── Co-Sign ───────────────────────────────────────────────────────────────────
 
@@ -921,6 +921,15 @@ router.delete('/caseload/periods/:id', requireAuth, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/ps/caseload/texting — who has texting, read live from Airtable. Nothing is stored.
+router.get('/caseload/texting', requireAuth, async (req, res) => {
+  try {
+    res.json(await fetchTexting(SUPERVISOR()));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
   }
 });
 
